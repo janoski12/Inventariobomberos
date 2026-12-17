@@ -289,6 +289,11 @@ Mientras una solicitud está pendiente, esos ítems no admiten una segunda
 solicitud (se puede cancelar la pendiente desde el mismo banner). El listado
 completo de actas pendientes de firma está en **Reportes**.
 
+Un ítem asignado a un bombero (o con un acta pendiente) **no se puede mover
+directamente** a una ubicación: sale de su custodia solo con *Iniciar
+devolución*, que genera el acta de devolución y exige subirla firmada. *Mover a
+ubicación* queda para ítems que no están en manos de nadie.
+
 **Escudo de la compañía**: si se coloca una imagen en
 `backend/assets/escudo.png` (PNG, fondo transparente recomendado), el acta la
 incluye automáticamente en el encabezado; si no existe el archivo, el

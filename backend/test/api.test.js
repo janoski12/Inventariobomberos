@@ -1381,6 +1381,27 @@ describe("Importación: valores de catálogo", () => {
 describe("Módulo Carros y revisión pública", () => {
     let carroId, itemId;
 
+    test("no se puede mover un ítem asignado a un bombero ni uno con acta pendiente (exige el acta)", async () => {
+        const bom = await request(app).post("/api/bomberos").set(auth(adminToken)).send({ nombre: "Bombero Mover Bloqueado" });
+        const ubic = await request(app).post("/api/ubicaciones").set(auth(adminToken)).send({ nombre: "Bodega Mover Bloqueado", tipo: "BODEGA" });
+        const item = await request(app).post("/api/items").set(auth(adminToken)).send({ categoria: "EPP", descripcion: "Casco mover bloqueado" });
+
+        // Con acta de entrega pendiente
+        const acta = await request(app).post("/api/actas-entrega").set(auth(adminToken)).send({ bombero_id: bom.body.id, item_ids: [item.body.id] });
+        let mov = await request(app).post(`/api/items/${item.body.id}/mover`).set(auth(adminToken)).send({ ubicacion_id: ubic.body.id });
+        assert.equal(mov.status, 409);
+        assert.match(mov.body.error, /acta pendiente/);
+
+        // Ya asignado (acta confirmada)
+        await request(app).post(`/api/actas-entrega/${acta.body.id}/confirmar`).set(auth(adminToken)).attach("archivo", Buffer.from("firma"), "firma.jpg");
+        mov = await request(app).post(`/api/items/${item.body.id}/mover`).set(auth(adminToken)).send({ ubicacion_id: ubic.body.id });
+        assert.equal(mov.status, 409);
+        assert.match(mov.body.error, /devolución/);
+        const it = db.prepare("SELECT asignado_bombero_id, ubicacion_actual_id FROM item WHERE id=?").get(item.body.id);
+        assert.equal(it.asignado_bombero_id, bom.body.id, "sigue en custodia del bombero");
+        assert.equal(it.ubicacion_actual_id, null);
+    });
+
     test("crear un carro y mover un item con gaveta/compartimiento", async () => {
         const carro = await request(app).post("/api/ubicaciones").set(auth(adminToken))
             .send({ nombre: "Carro Test 1", tipo: "CARRO" });
@@ -1870,9 +1891,12 @@ describe("Limpieza de PDFs huérfanos al eliminar item/bombero", () => {
         const rutas = db.prepare("SELECT documento_path, documento_firmado_path FROM acta_entrega WHERE id=?").get(acta.body.id);
         assert.ok(fs.existsSync(rutas.documento_path) && fs.existsSync(rutas.documento_firmado_path));
 
-        // Hay que soltar la asignación antes de poder borrar al bombero (bloqueado si tiene items asignados)
+        // Hay que soltar la asignación antes de poder borrar al bombero (bloqueado si tiene items asignados):
+        // con el acta de devolución firmada, el único camino para sacar un ítem de la custodia de un bombero
         const bodega = await request(app).post("/api/ubicaciones").set(auth(adminToken)).send({ nombre: "Bodega PDF", tipo: "BODEGA" });
-        await request(app).post(`/api/items/${item.body.id}/mover`).set(auth(adminToken)).send({ ubicacion_id: bodega.body.id });
+        const dev = await request(app).post("/api/actas-devolucion").set(auth(adminToken)).send({ item_ids: [item.body.id], ubicacion_id: bodega.body.id });
+        await request(app).post(`/api/actas-entrega/${dev.body.id}/confirmar`).set(auth(adminToken)).attach("archivo", Buffer.from("firma"), "firma.jpg");
+        assert.equal(db.prepare("SELECT asignado_bombero_id FROM item WHERE id=?").get(item.body.id).asignado_bombero_id, null);
 
         await request(app).delete(`/api/bomberos/${bom.body.id}`).set(auth(adminToken));
 

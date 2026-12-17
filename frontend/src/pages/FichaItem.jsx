@@ -244,14 +244,18 @@ export default function FichaItem() {
             Iniciar devolución
           </button>
         )}
-        <button
-          className="btn"
-          onClick={() => {
-            setOpenMover(true);
-          }}
-        >
-          Mover a ubicacion
-        </button>
+        {/* Un ítem en custodia de un bombero (o con acta pendiente) solo sale
+            de ella con el acta de devolución firmada: ver "Iniciar devolución" */}
+        {!item.asignado_bombero_id && !item.acta_pendiente && (
+          <button
+            className="btn"
+            onClick={() => {
+              setOpenMover(true);
+            }}
+          >
+            Mover a ubicacion
+          </button>
+        )}
         <button
           className="btn"
           onClick={() => {
@@ -617,7 +621,7 @@ export default function FichaItem() {
                   setOpenMover(false);
                 } catch (e) {
                   console.error(e);
-                  toast("No se pudo mover. Revisar Backend");
+                  toast(e.message || "No se pudo mover el ítem");
                 } finally {
                   setGuardando(false);
                 }
