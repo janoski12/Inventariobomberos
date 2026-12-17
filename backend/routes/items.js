@@ -332,9 +332,9 @@ router.get("/items/:id", (req, res) => {
 
 // La entrega a bombero (uno o varios items) pasa por el acta de recepcion + firma:
 // ver POST /actas-entrega y POST /actas-entrega/:id/confirmar en routes/actas.js.
-// El acta es EXCLUSIVA de la entrega a bombero. Mover un item a una ubicacion
-// (endpoint de abajo) es inmediato: no genera acta ni requiere firma, para no
-// confundir "ubicar" con "entregar".
+// Mover un item entre ubicaciones (endpoint de abajo) es inmediato: no genera
+// acta ni requiere firma. Solo aplica a items que NO estan en custodia de un
+// bombero ni tienen un acta pendiente; esos pasan por el acta de devolucion.
 router.post("/items/:id/mover", (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -350,6 +350,19 @@ router.post("/items/:id/mover", (req, res) => {
 
         const item = db.prepare("SELECT * FROM item WHERE id=?").get(id);
         if (!item) return notFound(res, "Item no encontrado");
+
+        // Un item en custodia de un bombero solo sale de ella con el acta de
+        // devolucion firmada (POST /actas-devolucion); moverlo directo saltaria
+        // la firma. Tampoco se mueve un item con un acta pendiente: al
+        // confirmarse, el acta sobrescribiria el movimiento.
+        if (item.asignado_bombero_id)
+            return conflict(res, "El ítem está asignado a un bombero: para dejarlo en una ubicación usa 'Iniciar devolución' (requiere acta firmada).");
+        const actaPendiente = db.prepare(`
+            SELECT ae.id FROM acta_entrega_item ai JOIN acta_entrega ae ON ae.id = ai.acta_id
+            WHERE ai.item_id = ? AND ae.estado = 'PENDIENTE'
+        `).get(id);
+        if (actaPendiente)
+            return conflict(res, "El ítem tiene un acta pendiente de firma: confírmala o cancélala antes de moverlo.");
 
         const ubicacion = db.prepare("SELECT * FROM ubicacion WHERE id=?").get(ubicacion_id);
         if (!ubicacion) return notFound(res, "Ubicacion no encontrada");

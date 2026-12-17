@@ -31,8 +31,16 @@ fechas de vencimiento y registro de uso.
   y próximos.
 - **Reportes y dashboard** — resumen por estado, criticidad y categoría; alertas.
 - **Importación / exportación Excel** — carga completa o parcial por sección,
-  plantillas descargables, exportación filtrada y respaldo de la base de datos.
+  plantillas descargables, exportación completa en varias hojas (todo, trauma,
+  asignados y una por ubicación) y respaldo de la base de datos.
 - **Autenticación con roles** — login de usuarios con roles **admin** y **operador**.
+
+## Guías
+
+- [Manual de uso para operadores](guias/manual-operador.md): tareas del día a
+  día (entregas y devoluciones con acta, trauma, revisión de carros, reportes).
+- [Restaurar un respaldo](guias/restaurar-respaldo.md): paso a paso con Docker,
+  incluido traer respaldos desde Google Drive.
 
 ## Requisitos
 
@@ -288,6 +296,11 @@ Mientras una solicitud está pendiente, esos ítems no admiten una segunda
 solicitud (se puede cancelar la pendiente desde el mismo banner). El listado
 completo de actas pendientes de firma está en **Reportes**.
 
+Un ítem asignado a un bombero (o con un acta pendiente) **no se puede mover
+directamente** a una ubicación: sale de su custodia solo con *Iniciar
+devolución*, que genera el acta de devolución y exige subirla firmada. *Mover a
+ubicación* queda para ítems que no están en manos de nadie.
+
 **Escudo de la compañía**: si se coloca una imagen en
 `backend/assets/escudo.png` (PNG, fondo transparente recomendado), el acta la
 incluye automáticamente en el encabezado; si no existe el archivo, el
@@ -314,7 +327,7 @@ autenticada del carro y decide si corresponde cambiar el estado de algún ítem
 por el flujo normal.
 
 > **Nota de seguridad**: `/revision-carro/:id` es la única ruta pública del
-> sistema fuera de `/auth/login`. Solo permite leer los ítems de ESE carro y
+> sistema fuera del ingreso y la recuperación de contraseña. Solo permite leer los ítems de ESE carro y
 > registrar una revisión (no edita inventario ni expone otros datos), pero no
 > valida quién la envía más allá del nombre que la persona escribe — cualquiera
 > con el enlace o una foto del QR puede hacerlo. Es un riesgo aceptado para una
@@ -350,8 +363,9 @@ esperan en la fila 1 de cada hoja.
   completa desde Excel se guarda además un respaldo `pre_carga_completa_*`.
 - **Manual** *(solo admin)*: pestaña *Importar → Descargar respaldo de la BD*
   (genera un `.db`). Recomendado para guardar copias fuera del equipo.
-- **Restaurar**: con el servidor detenido, reemplaza `backend/data/inventario.db`
-  por el archivo de respaldo.
+- **Restaurar**: ver [guias/restaurar-respaldo.md](guias/restaurar-respaldo.md).
+  Ojo: además de reemplazar `inventario.db` hay que borrar `inventario.db-wal`
+  e `inventario.db-shm`, o el respaldo restaurado queda mezclado con datos nuevos.
 
 ## Estructura
 
