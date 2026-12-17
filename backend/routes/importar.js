@@ -167,7 +167,9 @@ router.post("/importar/items",       upload.single("archivo"), rutaParcial((wb, 
 router.get("/backup", requireAdmin, async (_req, res) => {
     const fs   = require("fs");
     const path = require("path");
-    const tmpFile = path.join(__dirname, "..", "data", `backup_tmp_${Date.now()}.db`);
+    // Junto a la BD (db.name = su ruta real, que respeta DB_PATH), no en una
+    // carpeta fija: si "data/" no existe la copia fallaba con un 500
+    const tmpFile = path.join(path.dirname(db.name), `backup_tmp_${Date.now()}.db`);
     try {
         await db.backup(tmpFile);
         const fecha = fechaLocalISO();

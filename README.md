@@ -31,7 +31,8 @@ fechas de vencimiento y registro de uso.
   y próximos.
 - **Reportes y dashboard** — resumen por estado, criticidad y categoría; alertas.
 - **Importación / exportación Excel** — carga completa o parcial por sección,
-  plantillas descargables, exportación filtrada y respaldo de la base de datos.
+  plantillas descargables, exportación completa en varias hojas (todo, trauma,
+  asignados y una por ubicación) y respaldo de la base de datos.
 - **Autenticación con roles** — login de usuarios con roles **admin** y **operador**.
 
 ## Requisitos
@@ -314,7 +315,7 @@ autenticada del carro y decide si corresponde cambiar el estado de algún ítem
 por el flujo normal.
 
 > **Nota de seguridad**: `/revision-carro/:id` es la única ruta pública del
-> sistema fuera de `/auth/login`. Solo permite leer los ítems de ESE carro y
+> sistema fuera del ingreso y la recuperación de contraseña. Solo permite leer los ítems de ESE carro y
 > registrar una revisión (no edita inventario ni expone otros datos), pero no
 > valida quién la envía más allá del nombre que la persona escribe — cualquiera
 > con el enlace o una foto del QR puede hacerlo. Es un riesgo aceptado para una

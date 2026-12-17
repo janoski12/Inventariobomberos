@@ -17,7 +17,7 @@
 const db = require("../db");
 const {
     ESTADOS_ITEM, CRITICIDADES, CATEGORIAS, ESTADOS_BOMBERO, TIPOS_UBICACION, TIPOS_CONTROL,
-    RESULTADOS_CONTROL, normXlsx, normFechaXlsx, canonizarValorLibre,
+    RESULTADOS_CONTROL, normXlsx, normFechaXlsx, esFechaValida, canonizarValorLibre,
 } = require("./helpers");
 
 // Error de contenido del archivo (no del servidor): la ruta lo responde como 400
@@ -81,6 +81,24 @@ function crearLector() {
                 return null;
             }
             return v;
+        },
+
+        // Fecha "YYYY-MM-DD", o null si la celda está vacía. Acepta celdas con
+        // formato de fecha de Excel (llegan como número de serie), "YYYY-MM-DD" y
+        // "DD/MM/YYYY". Antes se guardaba el texto tal cual: una celda con formato
+        // fecha quedaba como "46000" y el control nunca aparecía como vencido.
+        fecha(hoja, r, campo, { obligatoria = false } = {}) {
+            const crudo = normXlsx(r[campo]);
+            if (!crudo) {
+                if (obligatoria) errores.push(`${donde(hoja, r)}: ${campo} es obligatoria`);
+                return null;
+            }
+            const f = normFechaXlsx(r[campo]);
+            if (!f || !esFechaValida(f)) {
+                errores.push(`${donde(hoja, r)}: ${campo} "${crudo}" no es una fecha válida (use AAAA-MM-DD o DD/MM/AAAA)`);
+                return null;
+            }
+            return f;
         },
 
         lanzarSiHayErrores() {
@@ -245,9 +263,9 @@ function importarItems(wb, responsable) {
             serie:        texto(r.serie),
             talla:        texto(r.talla),
             ubicacion_detalle: texto(r.ubicacion_detalle),
-            fecha_fabricacion: normFechaXlsx(r.fecha_fabricacion),
-            fecha_recepcion:   normFechaXlsx(r.fecha_recepcion),
-            fecha_vencimiento: normFechaXlsx(r.fecha_vencimiento),
+            fecha_fabricacion: L.fecha("Items", r, "fecha_fabricacion"),
+            fecha_recepcion:   L.fecha("Items", r, "fecha_recepcion"),
+            fecha_vencimiento: L.fecha("Items", r, "fecha_vencimiento"),
         });
     }
 
@@ -258,8 +276,8 @@ function importarItems(wb, responsable) {
             codigo_item,
             tipo: L.catalogo("Controles", c, "tipo", TIPOS_CONTROL) ?? "INSPECCION",
             resultado: L.catalogo("Controles", c, "resultado", RESULTADOS_CONTROL),
-            fecha_objetivo: texto(c.fecha_objetivo),
-            fecha_real: texto(c.fecha_real),
+            fecha_objetivo: L.fecha("Controles", c, "fecha_objetivo", { obligatoria: true }),
+            fecha_real: L.fecha("Controles", c, "fecha_real"),
             observacion: texto(c.observacion),
         });
     }
@@ -381,6 +399,9 @@ async function cargaCompleta(wb, responsable, { antesDeEscribir } = {}) {
             categoria:  L.catalogo("Items", it, "categoria", CATEGORIAS) ?? "OTRO",
             estado:     L.catalogo("Items", it, "estado", ESTADOS_ITEM) ?? "OPERATIVO",
             criticidad: L.catalogo("Items", it, "criticidad", CRITICIDADES) ?? "MEDIA",
+            fecha_fabricacion: L.fecha("Items", it, "fecha_fabricacion"),
+            fecha_recepcion:   L.fecha("Items", it, "fecha_recepcion"),
+            fecha_vencimiento: L.fecha("Items", it, "fecha_vencimiento"),
         });
     }
 
@@ -393,8 +414,8 @@ async function cargaCompleta(wb, responsable, { antesDeEscribir } = {}) {
             codigo_item,
             tipo: L.catalogo("Controles", c, "tipo", TIPOS_CONTROL) ?? "INSPECCION",
             resultado: L.catalogo("Controles", c, "resultado", RESULTADOS_CONTROL),
-            fecha_objetivo: texto(c.fecha_objetivo),
-            fecha_real: texto(c.fecha_real),
+            fecha_objetivo: L.fecha("Controles", c, "fecha_objetivo", { obligatoria: true }),
+            fecha_real: L.fecha("Controles", c, "fecha_real"),
             observacion: texto(c.observacion),
         });
     }
@@ -460,7 +481,7 @@ async function cargaCompleta(wb, responsable, { antesDeEscribir } = {}) {
                 canonizarValorLibre("talla", normXlsx(it.talla)), d.estado, d.criticidad,
                 d.ubicNombre ? ubicMap.get(d.ubicNombre) : null, texto(it.ubicacion_detalle),
                 d.bomNombre ? bomMap.get(d.bomNombre) : null,
-                normFechaXlsx(it.fecha_fabricacion), normFechaXlsx(it.fecha_recepcion), normFechaXlsx(it.fecha_vencimiento),
+                d.fecha_fabricacion, d.fecha_recepcion, d.fecha_vencimiento,
             );
         }
 

@@ -1349,6 +1349,27 @@ describe("Importación: valores de catálogo", () => {
         assert.equal(db.prepare("SELECT COUNT(*) n FROM item WHERE codigo = 'CTRL-MAL-1'").get().n, 0);
     });
 
+    test("fechas: acepta celdas con formato fecha de Excel, rechaza fechas inválidas y exige fecha_objetivo en controles", async () => {
+        // 46023 = número de serie de Excel para 2026-01-01 (lo que llega si la celda tiene formato fecha)
+        let imp = await request(app).post("/api/importar/items").set(auth(adminToken)).attach("archivo", libroExcel({
+            Items: [{ codigo: "FECHA-OK-1", categoria: "EPP", fecha_fabricacion: "15/03/2020" }],
+            Controles: [{ codigo_item: "FECHA-OK-1", tipo: "INSPECCION", fecha_objetivo: 46023 }],
+        }), "i.xlsx");
+        assert.equal(imp.status, 200, JSON.stringify(imp.body));
+        const it = db.prepare("SELECT id, fecha_fabricacion FROM item WHERE codigo = 'FECHA-OK-1'").get();
+        assert.equal(it.fecha_fabricacion, "2020-03-15");
+        assert.equal(db.prepare("SELECT fecha_objetivo FROM control WHERE item_id = ?").get(it.id).fecha_objetivo, "2026-01-01");
+
+        imp = await request(app).post("/api/importar/items").set(auth(adminToken)).attach("archivo", libroExcel({
+            Items: [{ codigo: "FECHA-MAL-1", categoria: "EPP", fecha_vencimiento: "31/31/2020" }],
+            Controles: [{ codigo_item: "FECHA-MAL-1", tipo: "INSPECCION", fecha_objetivo: "" }],
+        }), "i.xlsx");
+        assert.equal(imp.status, 400);
+        assert.match(imp.body.errores[0], /Hoja "Items", fila 2: fecha_vencimiento "31\/31\/2020" no es una fecha válida/);
+        assert.match(imp.body.errores[1], /Hoja "Controles", fila 2: fecha_objetivo es obligatoria/);
+        assert.equal(db.prepare("SELECT COUNT(*) n FROM item WHERE codigo = 'FECHA-MAL-1'").get().n, 0);
+    });
+
     test("un Excel sin la columna clave (p.ej. el exportado) se rechaza en vez de responder 'sin cambios'", async () => {
         const buf = libroExcel({ Items: [["Código", "Descripción", "Estado"], ["EPP-0001", "Casco", "OPERATIVO"]] }, { aoa: true });
         const imp = await request(app).post("/api/importar/items").set(auth(adminToken)).attach("archivo", buf, "export.xlsx");
