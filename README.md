@@ -35,6 +35,13 @@ fechas de vencimiento y registro de uso.
   asignados y una por ubicación) y respaldo de la base de datos.
 - **Autenticación con roles** — login de usuarios con roles **admin** y **operador**.
 
+## Guías
+
+- [Manual de uso para operadores](guias/manual-operador.md): tareas del día a
+  día (entregas y devoluciones con acta, trauma, revisión de carros, reportes).
+- [Restaurar un respaldo](guias/restaurar-respaldo.md): paso a paso con Docker,
+  incluido traer respaldos desde Google Drive.
+
 ## Requisitos
 
 - [Node.js](https://nodejs.org) 20.x – 26.x (probado en 24 LTS)
@@ -356,8 +363,9 @@ esperan en la fila 1 de cada hoja.
   completa desde Excel se guarda además un respaldo `pre_carga_completa_*`.
 - **Manual** *(solo admin)*: pestaña *Importar → Descargar respaldo de la BD*
   (genera un `.db`). Recomendado para guardar copias fuera del equipo.
-- **Restaurar**: con el servidor detenido, reemplaza `backend/data/inventario.db`
-  por el archivo de respaldo.
+- **Restaurar**: ver [guias/restaurar-respaldo.md](guias/restaurar-respaldo.md).
+  Ojo: además de reemplazar `inventario.db` hay que borrar `inventario.db-wal`
+  e `inventario.db-shm`, o el respaldo restaurado queda mezclado con datos nuevos.
 
 ## Estructura
 
