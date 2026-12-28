@@ -35,6 +35,7 @@ app.use("/api", require("./routes/controles"));
 app.use("/api", require("./routes/trauma"));
 app.use("/api", require("./routes/reportes"));
 app.use("/api", require("./routes/importar"));
+app.use("/api", require("./routes/ayuda"));
 
 // Rutas de API inexistentes responden JSON, nunca el HTML del SPA
 app.use("/api", (req, res) => res.status(404).json({ error: "Ruta no encontrada" }));

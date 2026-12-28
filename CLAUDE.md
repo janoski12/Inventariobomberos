@@ -123,6 +123,17 @@ manually on each deployment, same as `.env`. Its absence is handled
 gracefully (`fs.existsSync` check before drawing it); don't add a fallback
 that tries to fetch or regenerate it.
 
+**The in-app Help page renders `guias/*.md` directly.** `frontend/src/pages/Ayuda.jsx`
+imports `guias/manual-operador.md` and `guias/restaurar-respaldo.md` with
+Vite's `?raw` and renders them with `marked` (heading ids use GitHub-style
+slugs so the guides' tables of contents work both on GitHub and in the app).
+Those `.md` files are therefore part of the frontend build: the Dockerfile
+copies `guias/` into the frontend stage and `.dockerignore` re-includes
+`guias/*.md`. Keep the guides as the single source of truth — don't copy
+their content into JSX. The admin team's contact is deliberately **not** in
+the guides (public repo); it comes from the `CONTACTO_SOPORTE` env var via
+`GET /api/ayuda/contacto`.
+
 **Rate limiting is per-account, not per-IP** (`lib/limitarLogin.js`,
 `lib/limitarSolicitudes.js`), because Docker's bridge network makes every LAN
 client at the firehouse appear as the same internal IP to the app — a per-IP

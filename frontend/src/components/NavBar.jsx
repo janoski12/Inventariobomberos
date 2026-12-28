@@ -12,6 +12,7 @@ const LINKS = [
     { to: "/trauma", label: "Trauma" },
     { to: "/reportes", label: "Reportes" },
     { to: "/importar", label: "Importar" },
+    { to: "/ayuda", label: "Ayuda" },
 ];
 
 export default function NavBar({ esAdmin, bomberoId }) {

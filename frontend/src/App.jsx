@@ -20,6 +20,7 @@ import Trauma from "./pages/Trauma";
 import Login from "./pages/Login";
 import Usuarios from "./pages/Usuarios";
 import PasswordObligatoria from "./pages/PasswordObligatoria";
+import Ayuda from "./pages/Ayuda";
 
 // Ficha autenticada de la app: requiere sesion. Se separa de AppContent para
 // que la ruta publica de revision de carros (sin login) pueda vivir al lado,
@@ -74,6 +75,7 @@ function AppAutenticada() {
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/importar" element={<Importar />} />
           <Route path="/trauma" element={<Trauma />} />
+          <Route path="/ayuda" element={<Ayuda />} />
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
         </Routes>
       </main>

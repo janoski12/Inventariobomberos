@@ -16,6 +16,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Contacto del equipo administrador que se muestra en el apartado Ayuda
+      CONTACTO_SOPORTE: ${CONTACTO_SOPORTE:-}
     volumes:
       - inventario_data:/app/backend/data
     healthcheck:

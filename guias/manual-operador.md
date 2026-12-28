@@ -260,5 +260,5 @@ Menú **Reportes**. Una rutina sugerida:
 
 ---
 
-**Contacto del equipo administrador:** _(completar con nombre, teléfono y
-correo antes de entregar)_
+**Contacto del equipo administrador:** aparece al inicio del apartado
+**Ayuda** del sistema (menú superior).
