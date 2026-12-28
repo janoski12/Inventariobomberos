@@ -788,3 +788,41 @@ h1, h2, h3 { margin: 0; }
     color: var(--accent);
     text-decoration: underline;
 }
+
+/* ===== AYUDA (guias en Markdown, ver pages/Ayuda.jsx) ===== */
+.ayuda { display: flex; flex-direction: column; gap: 12px; max-width: 920px; }
+.ayuda-barra { align-items: center; }
+.ayuda-contacto { border-left: 3px solid var(--accent); font-size: 14px; }
+.ayuda-doc { padding: 18px 22px; line-height: 1.6; overflow-wrap: anywhere; }
+.ayuda-doc h1 { font-size: 24px; color: var(--text); margin: 0 0 12px; }
+.ayuda-doc h2 { font-size: 19px; color: #ef9a9a; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.ayuda-doc h3 { font-size: 16px; margin: 20px 0 6px; }
+.ayuda-doc h1, .ayuda-doc h2, .ayuda-doc h3 { scroll-margin-top: 72px; } /* bajo la cabecera fija (54px) */
+.ayuda-doc p, .ayuda-doc ul, .ayuda-doc ol { margin: 8px 0; }
+.ayuda-doc li { margin: 3px 0; }
+.ayuda-doc hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
+.ayuda-doc code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+.ayuda-doc pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; overflow-x: auto; }
+.ayuda-doc pre code { background: none; border: 0; padding: 0; white-space: pre; }
+.ayuda-doc blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--c-mantencion); background: var(--surface2); border-radius: 0 6px 6px 0; }
+.ayuda-doc blockquote p { margin: 4px 0; }
+.ayuda-doc table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; display: block; overflow-x: auto; }
+.ayuda-doc th, .ayuda-doc td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; vertical-align: top; }
+.ayuda-doc th { background: var(--surface2); }
+
+@media print {
+    body { background: #fff; color: #000; }
+    .app-header, .navbar, .nav-drawer-backdrop, .ayuda-barra, .ayuda-tabs { display: none !important; }
+    .app-content { padding: 0 !important; }
+    .ayuda { max-width: none; }
+    .ayuda .card { background: #fff; color: #000; border: 0; padding: 0; }
+    .ayuda-contacto { border-left: 3px solid #c62828 !important; padding-left: 10px !important; margin-bottom: 10px; }
+    .ayuda-doc h1, .ayuda-doc h2, .ayuda-doc h3 { color: #b71c1c; break-after: avoid; }
+    .ayuda-doc a { color: #000; text-decoration: none; }
+    .ayuda-doc code, .ayuda-doc pre, .ayuda-doc blockquote, .ayuda-doc th { background: #f4f4f4; color: #000; border-color: #ccc; }
+    .ayuda-doc pre { white-space: pre-wrap; }
+    .ayuda-doc pre code { white-space: pre-wrap; }
+    .ayuda-doc th, .ayuda-doc td { border-color: #bbb; }
+    .ayuda-doc table { display: table; }
+    .ayuda-doc tr, .ayuda-doc pre, .ayuda-doc blockquote { break-inside: avoid; }
+}

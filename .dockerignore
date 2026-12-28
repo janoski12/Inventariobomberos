@@ -6,6 +6,7 @@ backend/test
 frontend/dist
 frontend/node_modules
 *.md
+!guias/*.md
 .env
 .env.local
 .DS_Store

@@ -6,6 +6,8 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# Las guias (guias/*.md) se incorporan al build: las muestra la pagina Ayuda
+COPY guias/ ../guias/
 RUN npm run build
 
 # ── Etapa 2: dependencias de produccion del backend (compila better-sqlite3 si hace falta) ──

@@ -9,5 +9,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:3001',
     },
+    // La pagina Ayuda importa las guias desde ../guias (fuera de frontend/)
+    fs: { allow: ['..'] },
   },
 })

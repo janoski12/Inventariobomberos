@@ -37,6 +37,12 @@ fechas de vencimiento y registro de uso.
 
 ## Guías
 
+Ambas guías se ven también **dentro del sistema**, en el apartado **Ayuda** del
+menú (la de restauración, solo para administradores), con un botón para
+imprimirlas o guardarlas en PDF. Se muestran tal como están en `guias/*.md`:
+al editar esos archivos, el cambio aparece en Ayuda en el próximo
+`docker compose up -d --build`.
+
 - [Manual de uso para operadores](guias/manual-operador.md): tareas del día a
   día (entregas y devoluciones con acta, trauma, revisión de carros, reportes).
 - [Restaurar un respaldo](guias/restaurar-respaldo.md): paso a paso con Docker,
@@ -72,6 +78,7 @@ npm install
 | `JWT_SECRET`   | Clave para firmar los tokens de sesión. **Obligatoria**: el servidor no arranca sin ella. |
 | `FRONTEND_URL` | *(Opcional)* Fuerza el origen de los QR de ubicaciones. Normalmente no hace falta: se usa la URL con la que se accede al sistema. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (y `SMTP_SECURE`, `SMTP_FROM`) | *(Opcionales)* Envío de correo para [recuperar contraseñas](#recuperación-de-contraseña-por-correo). Sin ellas la recuperación no se ofrece. |
+| `CONTACTO_SOPORTE` | *(Opcional)* Contacto del equipo administrador que se muestra en **Ayuda** (texto libre). Va en el `.env` y no en el código porque el repositorio es público. |
 
 > Con Docker estas mismas variables van en el `.env` de la **raíz** del
 > proyecto (junto a `docker-compose.yml`), no en `backend/.env` — ver

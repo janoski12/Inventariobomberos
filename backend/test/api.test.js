@@ -2315,3 +2315,25 @@ describe("Alerta por correo cuando falla el respaldo a la nube", () => {
         }
     });
 });
+
+describe("Apartado Ayuda", () => {
+    test("el contacto del equipo administrador requiere sesión y sale de CONTACTO_SOPORTE", async () => {
+        const sinSesion = await request(app).get("/api/ayuda/contacto");
+        assert.equal(sinSesion.status, 401);
+
+        const anterior = process.env.CONTACTO_SOPORTE;
+        try {
+            delete process.env.CONTACTO_SOPORTE;
+            let res = await request(app).get("/api/ayuda/contacto").set(auth(adminToken));
+            assert.equal(res.status, 200);
+            assert.equal(res.body.contacto, null, "sin configurar no se muestra nada");
+
+            process.env.CONTACTO_SOPORTE = "  Equipo de soporte · +56 9 0000 0000  ";
+            res = await request(app).get("/api/ayuda/contacto").set(auth(adminToken));
+            assert.equal(res.body.contacto, "Equipo de soporte · +56 9 0000 0000");
+        } finally {
+            if (anterior === undefined) delete process.env.CONTACTO_SOPORTE;
+            else process.env.CONTACTO_SOPORTE = anterior;
+        }
+    });
+});
