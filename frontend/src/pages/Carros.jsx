@@ -2,6 +2,24 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listarCarros, descargarQRRevision } from "../api/carros";
 import { useDialog } from "../context/DialogContext";
+import { formatoCodigo } from "../utils/participacion";
+
+// La última revisión de un carro en una línea. Hecha en grupo, se resume completa.
+function UltimaRevision({ revision: { fecha, gaveta, realizada_por, fallas, grupo } }) {
+  const n = grupo ? grupo.fallas : fallas;
+  return (
+    <>
+      {grupo
+        ? `Última revisión en grupo (${formatoCodigo(grupo.codigo)}): ${grupo.fecha}, iniciada por ${grupo.iniciada_por}, ${grupo.lugares_revisados} de ${grupo.total_lugares} lugares`
+        : `Última revisión${gaveta ? ` (gaveta: ${gaveta})` : ""}: ${fecha} por ${realizada_por}`}
+      {n > 0 && (
+        <span className="badge-warning" style={{ marginLeft: 8 }}>
+          {n} {n !== 1 ? "observaciones" : "observación"}
+        </span>
+      )}
+    </>
+  );
+}
 
 export default function Carros() {
   const { toast } = useDialog();
@@ -46,14 +64,7 @@ export default function Carros() {
                   </div>
                   <div className="card-detail">
                     {c.ultima_revision ? (
-                      <>
-                        Última revisión{c.ultima_revision.gaveta ? ` (gaveta: ${c.ultima_revision.gaveta})` : ""}: {c.ultima_revision.fecha} por {c.ultima_revision.realizada_por}
-                        {c.ultima_revision.fallas > 0 && (
-                          <span className="badge-warning" style={{ marginLeft: 8 }}>
-                            {c.ultima_revision.fallas} observación{c.ultima_revision.fallas !== 1 ? "es" : ""}
-                          </span>
-                        )}
-                      </>
+                      <UltimaRevision revision={c.ultima_revision} />
                     ) : (
                       <span className="badge-neutral">Sin revisiones registradas</span>
                     )}

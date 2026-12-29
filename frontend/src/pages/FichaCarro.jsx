@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { obtenerCarro, obtenerRevision, descargarQRRevision } from "../api/carros";
 import { useDialog } from "../context/DialogContext";
 import SearchBar from "../components/SearchBar";
+import { Patente } from "../components/RevisionEnGrupo";
 
 // Valores únicos ya presentes en esta lista de ítems, en el orden en que
 // aparecen por primera vez (para no ofrecer, p.ej., filtrar por TRAUMA en un
@@ -24,6 +25,97 @@ const CHIP_RESULTADO = {
   FALTANTE: "chip chip--fuera_servicio",
 };
 
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+function Hallazgos({ fallas }) {
+  return fallas > 0
+    ? <span className="badge-warning">{plural(fallas, "observación", "observaciones")}</span>
+    : <span className="badge-neutral">Todo OK</span>;
+}
+
+// Una revisión registrada: al tocarla carga y muestra el resultado de cada ítem.
+// Dentro de un grupo (enGrupo) la encabeza el lugar, y afuera la fecha.
+function Revision({ carroId, revision: r, enGrupo }) {
+  const { toast } = useDialog();
+  const [abierta, setAbierta] = useState(false);
+  const [detalle, setDetalle] = useState(null);
+
+  async function alternar() {
+    setAbierta(!abierta);
+    if (abierta || detalle) return;
+    try {
+      setDetalle(await obtenerRevision(carroId, r.id));
+    } catch {
+      toast("No se pudo cargar el detalle de la revisión.");
+      setAbierta(false);
+    }
+  }
+
+  return (
+    <div className={enGrupo ? "historial-lugar" : "card"}>
+      <button type="button" className="historial-fila" aria-expanded={abierta} onClick={alternar}>
+        <div>
+          <div className="card-title">
+            {enGrupo ? r.gaveta ?? "Todo el carro" : r.fecha}
+            {!enGrupo && r.gaveta && <span className="chip chip--media" style={{ marginLeft: 8 }}>{r.gaveta}</span>}
+          </div>
+          <div className="card-muted">
+            {enGrupo ? `${r.realizada_por}, ${r.fecha.slice(11, 16)}` : `Realizada por ${r.realizada_por}`} · {plural(r.total_items, "ítem revisado", "ítems revisados")}
+          </div>
+        </div>
+        <Hallazgos fallas={r.fallas} />
+      </button>
+
+      {r.observacion_general && <div className="card-detail">Obs: {r.observacion_general}</div>}
+
+      {abierta && (
+        <div className="stack" style={{ marginTop: 10, gap: 4 }}>
+          {!detalle ? (
+            <p className="muted">Cargando...</p>
+          ) : (
+            detalle.items.map((it) => (
+              <div key={it.item_id} className="spread" style={{ padding: "6px 0", borderTop: "1px solid var(--border)" }}>
+                <div>
+                  <span className="item-code">{it.codigo}</span>
+                  <span className="item-desc">{it.descripcion}</span>
+                  {it.observacion && <div className="card-detail">Obs: {it.observacion}</div>}
+                </div>
+                <span className={CHIP_RESULTADO[it.resultado] ?? "chip"}>{it.resultado}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Una revisión hecha entre varios, junta bajo su código
+function RevisionGrupo({ carroId, grupo: g }) {
+  const [abierta, setAbierta] = useState(false);
+  return (
+    <div className="card">
+      <button type="button" className="historial-fila" aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
+        <div>
+          <div className="card-title">{g.fecha}<Patente codigo={g.codigo} /></div>
+          <div className="card-muted">
+            En grupo, {plural(g.participantes.length, "persona", "personas")} · {g.lugares_revisados} de {plural(g.total_lugares, "lugar", "lugares")} · {plural(g.total_items, "ítem revisado", "ítems revisados")}
+          </div>
+        </div>
+        <Hallazgos fallas={g.fallas} />
+      </button>
+      {abierta && (
+        <div style={{ marginTop: 10 }}>
+          <div className="card-detail" style={{ marginBottom: 10 }}>
+            Iniciada por {g.iniciada_por}. Participaron: {g.participantes.join(", ")}.
+          </div>
+          {g.revisiones.map((r) => <Revision key={r.id} carroId={carroId} revision={r} enGrupo />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FichaCarro() {
   const { id } = useParams();
   const { toast } = useDialog();
@@ -31,10 +123,6 @@ export default function FichaCarro() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [descargando, setDescargando] = useState(false);
-
-  const [revisionAbierta, setRevisionAbierta] = useState(null);
-  const [detalleRevision, setDetalleRevision] = useState(null);
-  const [cargandoDetalle, setCargandoDetalle] = useState(false);
 
   const [q, setQ] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
@@ -78,25 +166,6 @@ export default function FichaCarro() {
       .catch(() => setError("No se pudo cargar la ficha del carro."))
       .finally(() => setCargando(false));
   }, [id]);
-
-  async function toggleRevision(revisionId) {
-    if (revisionAbierta === revisionId) {
-      setRevisionAbierta(null);
-      setDetalleRevision(null);
-      return;
-    }
-    setRevisionAbierta(revisionId);
-    setDetalleRevision(null);
-    setCargandoDetalle(true);
-    try {
-      const data = await obtenerRevision(id, revisionId);
-      setDetalleRevision(data);
-    } catch {
-      toast("No se pudo cargar el detalle de la revisión.");
-    } finally {
-      setCargandoDetalle(false);
-    }
-  }
 
   if (cargando) return <div className="container"><p className="muted">Cargando...</p></div>;
   if (error || !carro) return <div className="container"><Link to="/carros">← Volver</Link><p className="error">{error}</p></div>;
@@ -220,47 +289,11 @@ export default function FichaCarro() {
       {carro.revisiones.length === 0 ? (
         <p className="muted">Este carro todavía no tiene revisiones registradas.</p>
       ) : (
-        <div className="stack">
+        <div className="stack historial">
           {carro.revisiones.map((r) => (
-            <div key={r.id} className="card">
-              <div className="spread clickable" onClick={() => toggleRevision(r.id)}>
-                <div>
-                  <div className="card-title">
-                    {r.fecha}
-                    {r.gaveta && <span className="chip chip--media" style={{ marginLeft: 8 }}>{r.gaveta}</span>}
-                  </div>
-                  <div className="card-muted">
-                    Realizada por {r.realizada_por} · {r.total_items} ítem{r.total_items !== 1 ? "s" : ""} revisado{r.total_items !== 1 ? "s" : ""}
-                  </div>
-                </div>
-                {r.fallas > 0 ? (
-                  <span className="badge-warning">{r.fallas} observación{r.fallas !== 1 ? "es" : ""}</span>
-                ) : (
-                  <span className="badge-neutral">Todo OK</span>
-                )}
-              </div>
-
-              {r.observacion_general && <div className="card-detail">Obs: {r.observacion_general}</div>}
-
-              {revisionAbierta === r.id && (
-                <div className="stack" style={{ marginTop: 10, gap: 4 }}>
-                  {cargandoDetalle ? (
-                    <p className="muted">Cargando...</p>
-                  ) : (
-                    detalleRevision?.items.map((it) => (
-                      <div key={it.item_id} className="spread" style={{ padding: "6px 0", borderTop: "1px solid var(--border)" }}>
-                        <div>
-                          <span className="item-code">{it.codigo}</span>
-                          <span className="item-desc">{it.descripcion}</span>
-                          {it.observacion && <div className="card-detail">Obs: {it.observacion}</div>}
-                        </div>
-                        <span className={CHIP_RESULTADO[it.resultado] ?? "chip"}>{it.resultado}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
+            r.codigo
+              ? <RevisionGrupo key={r.codigo} carroId={id} grupo={r} />
+              : <Revision key={r.id} carroId={id} revision={r} />
           ))}
         </div>
       )}

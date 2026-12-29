@@ -23,7 +23,8 @@ fechas de vencimiento y registro de uso.
   su gaveta/compartimiento exacto y el historial de revisiones físicas. La
   revisión la puede registrar cualquier bombero **sin cuenta en el sistema**,
   escaneando el QR de revisión pegado en el carro y tocando en un **dibujo del
-  carro** el lugar que va a revisar.
+  carro** el lugar que va a revisar. Se puede hacer individual o **en grupo**, con
+  un código que junta lo que revisó cada persona.
 - **Ubicaciones** — gestión con código QR generado automáticamente (`UBIC-XXXX`),
   descargable como etiqueta PNG imprimible que enlaza a la ficha de la ubicación.
 - **Material de Trauma** — control de fechas de recepción/vencimiento, estado de
@@ -324,13 +325,18 @@ La revisión física la hace cualquier bombero, sin necesidad de cuenta:
 
 1. Desde el módulo Carros (o la ficha de un carro), un admin/operador descarga
    el **QR de revisión** — distinto del QR de ficha — y lo pega dentro del carro.
-2. Cualquier bombero lo escanea con su teléfono y llega directo a una página
-   pública (`/revision-carro/:id`) con el dibujo del carro, donde toca el lugar
-   que va a revisar (o elige todo el carro).
-3. Marca cada ítem de ese lugar como OK / Falla / Faltante, agrega una
-   observación si corresponde, escribe su nombre y guarda. No necesita usuario
-   ni clave. Vuelve al dibujo, que marca lo ya revisado en las últimas 12 horas
-   por cualquier persona.
+2. Cualquier bombero lo escanea con su teléfono y llega a una página pública
+   (`/revision-carro/:id`) donde elige **individual**, **en grupo** o **unirse a
+   una revisión**, y se identifica una sola vez con su N° de registro: el sistema
+   muestra de quién es y la persona confirma. No necesita usuario ni clave.
+3. Ve el dibujo del carro y toca el lugar que va a revisar (o elige todo el
+   carro). Marca cada ítem como OK / Falla / Faltante, agrega una observación si
+   corresponde y guarda. Vuelve al dibujo, que marca lo ya revisado.
+
+**En grupo.** Quien inicia recibe un código de tres letras y tres números, y los
+demás se unen con él. Sirve por 12 horas. Cada lugar queda a nombre de quien lo
+revisó, todos ven el avance en su teléfono, y en la ficha del carro la revisión
+completa aparece junta bajo su código.
 
 La revisión queda como un registro histórico aparte (no cambia el `estado`
 oficial del ítem): el encargado de material la revisa desde la ficha
@@ -347,12 +353,15 @@ un lugar que no está en el dibujo aparece en una lista junto a él.
 
 > **Nota de seguridad**: `/revision-carro/:id` es la única ruta pública del
 > sistema fuera del ingreso y la recuperación de contraseña. Solo permite leer
-> los ítems de ESE carro y qué lugares se revisaron en las últimas 12 horas y
-> con cuántos problemas (sin decir quién los revisó ni qué ítem falló), y
-> registrar una revisión (no edita inventario ni expone otros datos), pero no
-> valida quién la envía más allá del nombre que la persona escribe — cualquiera
-> con el enlace o una foto del QR puede hacerlo. Es un riesgo aceptado para una
-> red interna de cuartel, no para un despliegue expuesto a internet.
+> los ítems de ESE carro, qué lugares se revisaron en las últimas 12 horas y con
+> cuántos problemas (sin decir quién los revisó ni qué ítem falló), y registrar una
+> revisión; no edita inventario ni expone otros datos. Quien revisa se identifica
+> con su N° de registro, que se comprueba en el servidor. La página no entrega la
+> lista de bomberos: dado un N° de registro, dice el **nombre** de su dueño, con un
+> tope de 40 búsquedas por minuto en total para que no se saquen todos probando
+> números. Ese número **no es una clave secreta**: identifica, no autentica, y quien
+> conozca el de otra persona puede revisar a su nombre. Es un riesgo aceptado para
+> una red interna de cuartel, no para un despliegue expuesto a internet.
 
 ## Importación desde Excel
 

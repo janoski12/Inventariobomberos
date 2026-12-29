@@ -5,6 +5,7 @@
 const router = require("express").Router();
 const db = require("../db");
 const { badRequest, notFound, serverError } = require("../lib/helpers");
+const { resumenGrupo } = require("../lib/revisionCarro");
 
 // Listado de carros con resumen: total de items y ultima revision
 router.get("/carros", (_req, res) => {
@@ -18,7 +19,7 @@ router.get("/carros", (_req, res) => {
     `).all();
 
     const ultimaRevision = db.prepare(`
-        SELECT id, realizada_por, fecha, gaveta
+        SELECT id, realizada_por, fecha, gaveta, grupo_id
         FROM revision_carro WHERE ubicacion_id = ?
         ORDER BY fecha DESC, id DESC LIMIT 1
     `);
@@ -26,9 +27,19 @@ router.get("/carros", (_req, res) => {
         SELECT COUNT(*) AS total FROM revision_carro_item WHERE revision_id = ? AND resultado != 'OK'
     `);
 
+    // Si la ultima se hizo en grupo, "grupo" trae el resumen de toda esa revision
     res.json(carros.map((c) => {
         const rev = ultimaRevision.get(c.id);
-        return { ...c, ultima_revision: rev ? { ...rev, fallas: fallasDeRevision.get(rev.id).total } : null };
+        if (!rev) return { ...c, ultima_revision: null };
+        const { grupo_id, ...datos } = rev;
+        return {
+            ...c,
+            ultima_revision: {
+                ...datos,
+                fallas: fallasDeRevision.get(rev.id).total,
+                grupo: grupo_id ? resumenGrupo(grupo_id) : null,
+            },
+        };
     }));
 });
 
@@ -58,15 +69,26 @@ router.get("/carros/:id", (req, res) => {
         ORDER BY i.ubicacion_detalle IS NULL, i.ubicacion_detalle, i.subcategoria IS NULL, i.subcategoria, i.codigo
     `).all(id, id);
 
-    const revisiones = db.prepare(`
+    // Historial: las ultimas 50 revisiones. Una hecha en grupo cuenta como una sola:
+    // su resumen, con las de cada lugar adentro (revisiones), ordenadas por lugar.
+    const listar = (filtro, orden = "rc.fecha DESC") => db.prepare(`
         SELECT rc.id, rc.realizada_por, rc.fecha, rc.observacion_general, rc.gaveta,
                (SELECT COUNT(*) FROM revision_carro_item WHERE revision_id = rc.id AND resultado != 'OK') AS fallas,
                (SELECT COUNT(*) FROM revision_carro_item WHERE revision_id = rc.id) AS total_items
         FROM revision_carro rc
-        WHERE rc.ubicacion_id = ?
-        ORDER BY rc.fecha DESC, rc.id DESC
+        WHERE ${filtro}
+        ORDER BY ${orden}, rc.id DESC
         LIMIT 50
-    `).all(id);
+    `);
+    const delGrupo = listar("rc.grupo_id = ?", "rc.gaveta");
+    const enGrupo = db.prepare(`
+        SELECT id FROM revision_grupo g
+        WHERE ubicacion_id = ? AND EXISTS (SELECT 1 FROM revision_carro WHERE grupo_id = g.id)
+        ORDER BY id DESC LIMIT 50
+    `).all(id).map((g) => ({ ...resumenGrupo(g.id), revisiones: delGrupo.all(g.id) }));
+    const revisiones = [...listar("rc.ubicacion_id = ? AND rc.grupo_id IS NULL").all(id), ...enGrupo]
+        .sort((a, b) => b.fecha.localeCompare(a.fecha))
+        .slice(0, 50);
 
     res.json({ ...carro, items, revisiones });
 });

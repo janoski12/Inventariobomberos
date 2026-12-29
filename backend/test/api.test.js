@@ -18,6 +18,7 @@ const { fechaLocalISO: fechaISO } = require("../lib/helpers");
 const limiteLogin = require("../lib/limitarLogin");
 const servicioCorreo = require("../lib/correo");
 const recuperacion = require("../lib/recuperacion");
+const revisionCarro = require("../lib/revisionCarro");
 
 let adminToken;
 let operadorToken;
@@ -34,6 +35,17 @@ after(() => {
 });
 
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
+
+// Para revisar un carro hay que identificarse: lo que manda el telefono del bombero con
+// ese nombre, que se crea si no existe
+let ultimoRegistro = 8000;
+const comoBombero = async (nombre) => {
+    const existe = db.prepare("SELECT id AS bombero_id, numero_registro FROM bombero WHERE nombre=?").get(nombre);
+    if (existe) return existe;
+    const numero_registro = String(++ultimoRegistro);
+    const res = await request(app).post("/api/bomberos").set(auth(adminToken)).send({ nombre, numero_registro });
+    return { bombero_id: res.body.id, numero_registro };
+};
 
 describe("Autenticación", () => {
     test("health es público", async () => {
@@ -1450,17 +1462,30 @@ describe("Módulo Carros y revisión pública", () => {
         assert.equal(res.status, 404);
     });
 
-    test("POST revisión pública sin nombre → 400", async () => {
-        const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
-            .send({ items: [{ item_id: itemId, resultado: "OK" }] });
-        assert.equal(res.status, 400);
+    test("POST revisión pública sin identificarse bien → no se guarda", async () => {
+        const inactivo = await request(app).post("/api/bomberos").set(auth(adminToken)).send({ nombre: "Bombero Revisor Inactivo", estado: "INACTIVO", numero_registro: "7999" });
+        const { bombero_id, numero_registro } = await comoBombero("Bombero Revisor");
+        for (const [quien, status] of [
+            [{}, 400],
+            [{ realizada_por: "Nombre escrito a mano" }, 400],
+            [{ numero_registro }, 400],
+            [{ bombero_id: 999999, numero_registro }, 400],
+            [{ bombero_id: inactivo.body.id, numero_registro: "7999" }, 400],
+            [{ bombero_id }, 403],
+            [{ bombero_id, numero_registro: "1" }, 403],
+        ]) {
+            const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
+                .send({ ...quien, items: [{ item_id: itemId, resultado: "OK" }] });
+            assert.equal(res.status, status, JSON.stringify(quien));
+        }
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_carro WHERE ubicacion_id=?").get(carroId).n, 0);
     });
 
     test("POST revisión pública con item que no pertenece al carro → 400", async () => {
         const otroItem = await request(app).post("/api/items").set(auth(adminToken))
             .send({ codigo: "CAR-999", categoria: "EPP", descripcion: "Item ajeno" });
         const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
-            .send({ realizada_por: "Bombero X", items: [{ item_id: otroItem.body.id, resultado: "OK" }] });
+            .send({ ...await comoBombero("Bombero X"), items: [{ item_id: otroItem.body.id, resultado: "OK" }] });
         assert.equal(res.status, 400);
     });
 
@@ -1468,7 +1493,7 @@ describe("Módulo Carros y revisión pública", () => {
     test("POST revisión pública válida (sin token) queda registrada", async () => {
         const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
             .send({
-                realizada_por: "Bombero Revisor",
+                ...await comoBombero("Bombero Revisor"),
                 observacion_general: "Todo en orden salvo el casco",
                 items: [{ item_id: itemId, resultado: "FALLA", observacion: "Correa cortada" }],
             });
@@ -1542,7 +1567,7 @@ describe("Revisión pública de una sola gaveta del carro", () => {
     test("revisión de una gaveta con un item de OTRA gaveta → 400", async () => {
         const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
             .send({
-                realizada_por: "Bombero X",
+                ...await comoBombero("Bombero X"),
                 gaveta: "Gaveta A",
                 items: [{ item_id: itemBId, resultado: "OK" }],
             });
@@ -1553,7 +1578,7 @@ describe("Revisión pública de una sola gaveta del carro", () => {
     test("revisión válida de solo la Gaveta A queda registrada con esa etiqueta", async () => {
         const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
             .send({
-                realizada_por: "Bombero A",
+                ...await comoBombero("Bombero A"),
                 gaveta: "Gaveta A",
                 items: [{ item_id: itemAId, resultado: "OK" }],
             });
@@ -1580,7 +1605,7 @@ describe("Revisión pública de una sola gaveta del carro", () => {
     test("una revisión de todo el carro (sin gaveta) queda con gaveta null", async () => {
         const res = await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
             .send({
-                realizada_por: "Bombero Completo",
+                ...await comoBombero("Bombero Completo"),
                 items: [
                     { item_id: itemAId, resultado: "OK" },
                     { item_id: itemBId, resultado: "OK" },
@@ -1598,8 +1623,8 @@ describe("Revisión pública de una sola gaveta del carro", () => {
 describe("Avance de la revisión del carro por lugar", () => {
     let carroId, cascoId, guanteId, linternaId;
     const verAvance = async () => (await request(app).get(`/api/carros-publico/${carroId}`)).body.avance;
-    const revisar = (gaveta, items) => request(app).post(`/api/carros-publico/${carroId}/revisiones`)
-        .send({ realizada_por: "Bombero Avance", gaveta, items });
+    const revisar = async (gaveta, items) => request(app).post(`/api/carros-publico/${carroId}/revisiones`)
+        .send({ ...await comoBombero("Bombero Avance"), gaveta, items });
     const resumen = (avance) => avance.map((a) => [a.lugar, a.problemas]);
 
     test("un carro sin revisiones no tiene avance", async () => {
@@ -1631,12 +1656,20 @@ describe("Avance de la revisión del carro por lugar", () => {
             { item_id: guanteId, resultado: "FALTANTE" },
             { item_id: linternaId, resultado: "FALLA" },
         ]);
-        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 1]]);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 1], ["Sin lugar asignado", 1]]);
     });
 
     test("vale la última revisión de cada lugar", async () => {
         const res = await revisar("Gaveta 2", [{ item_id: guanteId, resultado: "OK" }]);
-        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 0]]);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 0], ["Sin lugar asignado", 1]]);
+    });
+
+    test("los ítems sin gaveta se revisan como un lugar más, sin mezclarse con los otros", async () => {
+        const mezcla = await revisar("Sin lugar asignado", [{ item_id: linternaId, resultado: "OK" }, { item_id: cascoId, resultado: "OK" }]);
+        assert.equal(mezcla.status, 400);
+        const res = await revisar("Sin lugar asignado", [{ item_id: linternaId, resultado: "OK" }]);
+        assert.equal(res.status, 201);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 0], ["Sin lugar asignado", 0]]);
     });
 
     test("las revisiones de hace más de 12 horas ya no cuentan", async () => {
@@ -1645,6 +1678,200 @@ describe("Avance de la revisión del carro por lugar", () => {
 
         const res = await revisar("Gaveta 1", [{ item_id: cascoId, resultado: "OK" }]);
         assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0]]);
+    });
+});
+
+describe("Revisión del carro en grupo, con código", () => {
+    let carroId, otroCarroId, cascoId, guanteId, linternaId;
+    let ana, beto, inactivo;                // ids de bombero
+    let codigo, deAna, deBeto;              // el código y la clave del teléfono de cada uno
+
+    const ruta = (resto = "") => `/api/carros-publico/${carroId}${resto}`;
+    const buscar = (numero_registro) => request(app).post(ruta("/identificar")).send({ numero_registro });
+    const iniciar = (bombero_id, numero_registro) => request(app).post(ruta("/grupos")).send({ bombero_id, numero_registro });
+    const unirse = (bombero_id, numero_registro, cod = codigo, carro = carroId) =>
+        request(app).post(`/api/carros-publico/${carro}/grupos/unirse`).send({ bombero_id, numero_registro, codigo: cod });
+    const revisar = (clave, gaveta, items, extra = {}) =>
+        request(app).post(ruta("/revisiones")).set(clave ? { "x-participante": clave } : {}).send({ gaveta, items, ...extra });
+    const verGrupo = (clave) => request(app).get(ruta("/grupo")).set({ "x-participante": clave });
+    const ficha = async () => (await request(app).get(`/api/carros/${carroId}`).set(auth(adminToken))).body;
+
+    before(async () => {
+        limiteLogin.reiniciar();
+        const crear = async (r, cuerpo) => (await request(app).post(`/api/${r}`).set(auth(adminToken)).send(cuerpo)).body.id;
+        carroId = await crear("ubicaciones", { nombre: "Carro Grupo Test", tipo: "CARRO" });
+        otroCarroId = await crear("ubicaciones", { nombre: "Otro Carro Grupo Test", tipo: "CARRO" });
+        const item = (descripcion, ubicacion_detalle) => crear("items", { categoria: "EPP", descripcion, ubicacion_actual_id: carroId, ubicacion_detalle });
+        cascoId = await item("Casco grupo", "Gaveta 1");
+        guanteId = await item("Guante grupo", "Gaveta 2");
+        linternaId = await item("Linterna grupo", null);
+        ana = await crear("bomberos", { nombre: "Ana Grupo", numero_registro: "7101", rut: "71.010.101-1" });
+        beto = await crear("bomberos", { nombre: "Beto Grupo", numero_registro: "0712" });
+        inactivo = await crear("bomberos", { nombre: "Dario Grupo Inactivo", numero_registro: "7104", estado: "INACTIVO" });
+    });
+
+    test("el N° de registro encuentra al bombero activo, y no entrega nada más", async () => {
+        const res = await buscar(" 7101 ");
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.body, { id: ana, nombre: "Ana Grupo" }, "ni RUT ni otros datos");
+        assert.equal((await buscar("712")).body.nombre, "Beto Grupo", "sin el cero inicial también lo encuentra");
+        assert.equal((await buscar("9999")).status, 404);
+        assert.equal((await buscar("7104")).status, 404, "un bombero inactivo no revisa");
+        assert.equal((await buscar("")).status, 400);
+        assert.equal((await request(app).get(ruta("/bomberos"))).status, 401, "la lista de nombres no es pública");
+    });
+
+    test("hay un tope de búsquedas por minuto, para que no se saquen los nombres probando números", async () => {
+        revisionCarro.busquedas.reiniciar();
+        for (let i = 0; i < 40; i++) assert.equal((await buscar(String(100 + i))).status, 404);
+        assert.equal((await buscar("7101")).status, 429);
+        assert.equal((await unirse(ana, "7101", "ZZZ999")).status, 404, "quien ya se identificó puede seguir");
+        revisionCarro.busquedas.reiniciar();
+    });
+
+    test("iniciar comprueba que el N° de registro sea el de esa persona", async () => {
+        assert.equal((await iniciar(undefined, "7101")).status, 400);
+        assert.equal((await iniciar(inactivo, "7104")).status, 400);
+        assert.equal((await iniciar(ana, "9999")).status, 403);
+        assert.equal((await iniciar(ana, "")).status, 403);
+        assert.equal((await iniciar(ana, "0712")).status, 403, "el registro de otro bombero no sirve");
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo WHERE ubicacion_id=?").get(carroId).n, 0);
+    });
+
+    test("iniciar entrega un código de 3 letras y 3 números, sin caracteres que se confundan", async () => {
+        const res = await iniciar(ana, " 7101 ");
+        assert.equal(res.status, 201);
+        assert.match(res.body.codigo, /^[BCDFGHJKLMPQRSTWXYZ]{3}[2-9]{3}$/);
+        assert.equal(res.body.nombre, "Ana Grupo");
+        assert.equal(res.body.iniciada_por, "Ana Grupo");
+        assert.deepEqual(res.body.participantes, ["Ana Grupo"]);
+        assert.deepEqual(res.body.avance, []);
+        ({ codigo, clave: deAna } = res.body);
+    });
+
+    test("quien escanea el QR sabe que hay un grupo en curso, pero no su código ni de quién es", async () => {
+        const res = await request(app).get(ruta());
+        assert.ok(res.body.grupo_en_curso);
+        assert.ok(!JSON.stringify(res.body).includes(codigo));
+        assert.ok(!JSON.stringify(res.body).includes("Ana Grupo"));
+        assert.equal((await request(app).get(`/api/carros-publico/${otroCarroId}`)).body.grupo_en_curso, null);
+    });
+
+    test("unirse con el código, escrito de cualquier forma, y con ceros a la izquierda en el registro", async () => {
+        const res = await unirse(beto, "712", ` ${codigo.slice(0, 3).toLowerCase()}-${codigo.slice(3)} `);
+        assert.equal(res.status, 200);
+        assert.equal(res.body.nombre, "Beto Grupo");
+        assert.deepEqual(res.body.participantes, ["Ana Grupo", "Beto Grupo"]);
+        deBeto = res.body.clave;
+        assert.notEqual(deBeto, deAna);
+
+        const otraVez = await unirse(beto, "0712");
+        assert.equal(otraVez.body.clave, deBeto, "volver a unirse no duplica a la persona");
+        assert.equal(otraVez.body.participantes.length, 2);
+    });
+
+    test("código inexistente → 404; de otro carro → 409 y dice de cuál es", async () => {
+        assert.equal((await unirse(beto, "0712", "ZZZ999")).status, 404);
+        assert.equal((await unirse(beto, "0712", "")).status, 404);
+        const res = await unirse(beto, "0712", codigo, otroCarroId);
+        assert.equal(res.status, 409);
+        assert.match(res.body.error, /Carro Grupo Test/);
+    });
+
+    test("cada uno guarda a su nombre, y todos ven el avance del grupo con quién revisó", async () => {
+        const a = await revisar(deAna, "Gaveta 1", [{ item_id: cascoId, resultado: "FALLA", observacion: "Visor trizado" }], { bombero_id: beto, numero_registro: "0712" });
+        assert.equal(a.status, 201);
+        const b = await revisar(deBeto, "Gaveta 2", [{ item_id: guanteId, resultado: "OK" }]);
+        assert.equal(b.status, 201);
+
+        const grupo = (await verGrupo(deAna)).body;
+        assert.equal(grupo.codigo, codigo);
+        assert.equal(grupo.nombre, "Ana Grupo");
+        assert.deepEqual(grupo.avance, b.body.avance, "guardar devuelve el avance del grupo");
+        assert.deepEqual(grupo.avance.map((l) => [l.lugar, l.realizada_por, l.problemas]),
+            [["Gaveta 1", "Ana Grupo", 1], ["Gaveta 2", "Beto Grupo", 0]], "vale la persona verificada, no la que mande el teléfono");
+    });
+
+    test("quien no participa no ve nombres, y una clave ajena no sirve", async () => {
+        const publico = (await request(app).get(ruta())).body;
+        assert.deepEqual(Object.keys(publico.avance[0]).sort(), ["fecha", "lugar", "problemas"]);
+        assert.equal((await verGrupo("inventada")).status, 403);
+        assert.equal((await request(app).get(ruta("/grupo"))).status, 403);
+        assert.equal((await revisar("inventada", "Gaveta 1", [{ item_id: cascoId, resultado: "OK" }])).status, 403);
+        assert.equal((await request(app).get(`/api/carros-publico/${otroCarroId}/grupo`).set({ "x-participante": deAna })).status, 403);
+    });
+
+    test("una revisión individual hecha entremedio no se mezcla con el grupo", async () => {
+        const res = await revisar(null, "Gaveta 1", [{ item_id: cascoId, resultado: "OK" }], await comoBombero("Carla Individual"));
+        assert.equal(res.status, 201);
+        assert.equal((await verGrupo(deAna)).body.avance[0].realizada_por, "Ana Grupo");
+        assert.equal((await verGrupo(deAna)).body.avance[0].problemas, 1);
+    });
+
+    test("al revisar el último lugar, el grupo queda completo y deja de estar en curso", async () => {
+        const res = await revisar(deBeto, "Sin lugar asignado", [{ item_id: linternaId, resultado: "FALTANTE" }]);
+        assert.equal(res.body.avance.length, 3);
+        assert.equal((await request(app).get(ruta())).body.grupo_en_curso, null);
+    });
+
+    test("en el historial del carro, toda la revisión aparece junta bajo su código", async () => {
+        // Se corrige un lugar ya revisado: para el resumen vale lo último
+        await revisar(deAna, "Gaveta 1", [{ item_id: cascoId, resultado: "OK" }]);
+
+        const { revisiones } = await ficha();
+        assert.equal(revisiones.length, 2, "el grupo cuenta como una sola, aparte de la individual");
+        const grupo = revisiones.find((r) => r.codigo);
+        assert.equal(grupo.codigo, codigo);
+        assert.equal(grupo.iniciada_por, "Ana Grupo");
+        assert.deepEqual(grupo.participantes, ["Ana Grupo", "Beto Grupo"]);
+        assert.deepEqual([grupo.lugares_revisados, grupo.total_lugares, grupo.total_items, grupo.fallas], [3, 3, 3, 1]);
+        assert.deepEqual(grupo.revisiones.map((r) => [r.gaveta, r.fallas]),
+            [["Gaveta 1", 0], ["Gaveta 1", 1], ["Gaveta 2", 0], ["Sin lugar asignado", 1]], "por lugar, y lo último primero");
+
+        const detalle = await request(app).get(`/api/carros/${carroId}/revisiones/${grupo.revisiones[0].id}`).set(auth(adminToken));
+        assert.equal(detalle.status, 200);
+
+        const individual = revisiones.find((r) => !r.codigo);
+        assert.equal(individual.realizada_por, "Carla Individual");
+    });
+
+    test("el listado de carros resume la última revisión en grupo", async () => {
+        const lista = (await request(app).get("/api/carros").set(auth(adminToken))).body;
+        const { ultima_revision } = lista.find((c) => c.id === carroId);
+        assert.equal(ultima_revision.grupo.codigo, codigo);
+        assert.equal(ultima_revision.grupo.lugares_revisados, 3);
+        assert.equal(ultima_revision.grupo_id, undefined);
+    });
+
+    test("10 registros equivocados seguidos bloquean ese nombre, y solo ese", async () => {
+        for (let i = 0; i < 10; i++) assert.equal((await iniciar(beto, "1")).status, 403);
+        const bloqueado = await iniciar(beto, "0712");
+        assert.equal(bloqueado.status, 429);
+        assert.match(bloqueado.body.error, /Espera \d+ minutos?/);
+        assert.equal((await unirse(ana, "7101")).status, 200);
+        limiteLogin.reiniciar();
+    });
+
+    test("a las 12 horas el código deja de servir y no se puede seguir guardando en él", async () => {
+        db.prepare("UPDATE revision_grupo SET fecha = datetime('now', 'localtime', '-13 hours') WHERE codigo=?").run(codigo);
+        const tarde = await unirse(ana, "7101");
+        assert.equal(tarde.status, 409);
+        assert.match(tarde.body.error, /12 horas/);
+        assert.equal((await verGrupo(deAna)).status, 409);
+        assert.equal((await revisar(deAna, "Gaveta 1", [{ item_id: cascoId, resultado: "OK" }])).status, 409);
+        assert.equal((await ficha()).revisiones.find((r) => r.codigo).revisiones.length, 4, "no se agregó nada");
+    });
+
+    test("eliminar a un bombero que participó conserva el historial con su nombre", async () => {
+        assert.equal((await request(app).delete(`/api/bomberos/${beto}`).set(auth(adminToken))).status, 200);
+        assert.deepEqual((await ficha()).revisiones.find((r) => r.codigo).participantes, ["Ana Grupo", "Beto Grupo"]);
+    });
+
+    test("eliminar el carro elimina también sus grupos", async () => {
+        for (const id of [cascoId, guanteId, linternaId]) await request(app).delete(`/api/items/${id}`).set(auth(adminToken));
+        assert.equal((await request(app).delete(`/api/ubicaciones/${carroId}`).set(auth(adminToken))).status, 200);
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo WHERE codigo=?").get(codigo).n, 0);
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo_participante WHERE clave IN (?, ?)").get(deAna, deBeto).n, 0);
     });
 });
 
@@ -2048,7 +2275,7 @@ describe("Reportes", () => {
 
         // Primera revisión: los cuatro OK, salvo el que se arregla después (que parte con FALLA)
         await request(app).post(`/api/carros-publico/${carroId}/revisiones`).send({
-            realizada_por: "Bombero Reportes",
+            ...await comoBombero("Bombero Reportes"),
             items: [
                 { item_id: itemFalla.body.id, resultado: "OK" },
                 { item_id: itemSeArregla.body.id, resultado: "FALLA", observacion: "Correa suelta" },
@@ -2058,7 +2285,7 @@ describe("Reportes", () => {
         });
         // Segunda revisión, más reciente: itemFalla ahora falla, itemSeArregla ya quedó OK
         await request(app).post(`/api/carros-publico/${carroId}/revisiones`).send({
-            realizada_por: "Bombero Reportes",
+            ...await comoBombero("Bombero Reportes"),
             items: [
                 { item_id: itemFalla.body.id, resultado: "FALTANTE", observacion: "No está en su gaveta" },
                 { item_id: itemSeArregla.body.id, resultado: "OK" },
@@ -2283,6 +2510,10 @@ describe("Carga completa: ubicaciones conservan su id y su QR", () => {
         const antes = db.prepare("SELECT id, codigo_qr FROM ubicacion WHERE id = ?").get(carro.body.id);
         const maxIdAntes = db.prepare("SELECT MAX(id) m FROM ubicacion").get().m;
         const totalAntes = db.prepare("SELECT COUNT(*) n FROM ubicacion").get().n;
+        // Una revisión en grupo del carro que se conserva: se va con el resto del historial
+        const grupoId = db.prepare("INSERT INTO revision_grupo (codigo, ubicacion_id, iniciada_por, total_lugares) VALUES ('QRF222', ?, 'Alguien', 1)").run(carro.body.id).lastInsertRowid;
+        db.prepare("INSERT INTO revision_grupo_participante (grupo_id, nombre, clave) VALUES (?, 'Alguien', 'clave-qrf')").run(grupoId);
+        db.prepare("INSERT INTO revision_carro (ubicacion_id, realizada_por, grupo_id) VALUES (?, 'Alguien', ?)").run(carro.body.id, grupoId);
 
         const imp = await request(app).post("/api/importar").set(auth(adminToken)).attach("archivo", libroExcel({
             Bomberos: [{ nombre: "Bombero QR" }],
@@ -2297,6 +2528,7 @@ describe("Carga completa: ubicaciones conservan su id y su QR", () => {
         assert.equal(imp.body.resumen.ubicaciones_conservadas, 1);
         assert.equal(imp.body.resumen.ubicaciones_nuevas, 1);
         assert.equal(imp.body.resumen.ubicaciones_eliminadas, totalAntes - 1);
+        assert.equal(db.prepare("SELECT (SELECT COUNT(*) FROM revision_grupo) + (SELECT COUNT(*) FROM revision_grupo_participante) AS n").get().n, 0);
 
         const despues = db.prepare("SELECT id, codigo_qr, responsable FROM ubicacion WHERE nombre = 'Carro QR Fijo'").get();
         assert.equal(despues.id, antes.id, "el QR impreso (/revision-carro/:id) sigue apuntando al mismo carro");

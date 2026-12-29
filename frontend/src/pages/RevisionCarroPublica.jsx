@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { obtenerCarroPublico, enviarRevision } from "../api/carrosPublico";
+import { enviarRevision, obtenerCarroPublico, obtenerGrupo } from "../api/carrosPublico";
 import { useDialog } from "../context/DialogContext";
 import DiagramaCarro from "../components/DiagramaCarro";
 import DibujoCarro from "../components/DibujoCarro";
+import Identificarse from "../components/Identificarse";
+import InicioRevision from "../components/InicioRevision";
+import { CodigoListo, EstadoGrupo, Patente } from "../components/RevisionEnGrupo";
+import TituloPaso from "../components/TituloPaso";
 import { claveLugar, dibujoDe, LUGARES, ubicarEnDibujo } from "../utils/lugaresCarro";
+import { guardarParticipacion, guardarRevisor, leerParticipacion, leerRevisor } from "../utils/participacion";
 
 const OPCIONES = [
   { valor: "OK",       label: "OK" },
@@ -17,47 +22,46 @@ const OPCIONES = [
 const SIN_ELEGIR = undefined;
 const TODO_EL_CARRO = null;
 
+// Los ítems sin gaveta/compartimiento se revisan como un lugar más. El servidor usa
+// este mismo texto (SIN_LUGAR en backend/lib/revisionCarro.js).
+const SIN_LUGAR = "Sin lugar asignado";
+const lugarDe = (item) => item.ubicacion_detalle ?? SIN_LUGAR;
+
+// Cada cuánto se pregunta cómo va el grupo mientras se mira el carro
+const MS_ACTUALIZAR_GRUPO = 10000;
+
 const contar = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
 
-// Título de cada paso: al entrar vuelve arriba y recibe el foco, para que un
-// lector de pantalla anuncie el cambio.
-function TituloPaso({ children }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    ref.current.focus({ preventScroll: true });
-  }, []);
-  return <h1 ref={ref} tabIndex={-1} className="revision-titulo">{children}</h1>;
-}
-
-// ── Paso 1: elegir en el carro qué se va a revisar ──
-function ElegirLugar({ carro, lugares, volviendoDe, onElegir }) {
+// ── Elegir en el carro qué se va a revisar ──
+//   avance: lugares ya revisados. En grupo, los de ese grupo.
+function ElegirLugar({ carro, lugares, avance, grupo, nombre, volviendoDe, onElegir, onVolver }) {
   const dibujo = dibujoDe(carro.nombre);
   const { enDibujo, aparte } = dibujo
     ? ubicarEnDibujo(dibujo, lugares)
     : { enDibujo: new Map(), aparte: lugares };
   const conDibujo = enDibujo.size > 0;
 
-  const cuentas = new Map(lugares.map((l) => [l, carro.items.filter((it) => it.ubicacion_detalle === l).length]));
-  const avances = new Map(carro.avance.map((a) => [a.lugar, a]));
-  const sinLugar = carro.items.filter((it) => !it.ubicacion_detalle).length;
+  const cuentas = new Map(lugares.map((l) => [l, carro.items.filter((it) => lugarDe(it) === l).length]));
+  const avances = new Map(avance.map((a) => [a.lugar, a]));
+  const revisados = lugares.filter((l) => avances.has(l)).length;
+  const completa = Boolean(grupo) && revisados === lugares.length;
 
   const resumen = (
     <div className="carro-resumen">
       <p className="carro-avance">
-        <strong>{lugares.filter((l) => avances.has(l)).length} de {lugares.length}</strong> lugares revisados
+        <strong>{revisados} de {lugares.length}</strong> lugares revisados
       </p>
       {aparte.length > 0 && (
         <div className="carro-lista">
           {conDibujo && <p className="muted">Lugares que no están en el dibujo:</p>}
           {aparte.map((l) => {
-            const avance = avances.get(l);
+            const hecho = avances.get(l);
             return (
               <button key={l} type="button" className="btn-light carro-lista-lugar" onClick={() => onElegir(l)}>
                 <span>{l}</span>
                 <span className="muted">
                   {contar(cuentas.get(l), "ítem", "ítems")}
-                  {avance && (avance.problemas > 0 ? `, ${avance.problemas} con problema` : ", revisado")}
+                  {hecho && (hecho.problemas > 0 ? `, ${hecho.problemas} con problema` : ", revisado")}
                 </span>
               </button>
             );
@@ -68,18 +72,24 @@ function ElegirLugar({ carro, lugares, volviendoDe, onElegir }) {
         Revisar todo el carro
       </button>
       <p className="muted">
-        {contar(carro.items.length, "ítem", "ítems")} en una sola lista
-        {sinLugar > 0 && `, ${sinLugar === 1 ? "incluido 1" : `incluidos ${sinLugar}`} sin lugar asignado`}.
+        {contar(carro.items.length, "ítem", "ítems")} en una sola lista.
       </p>
     </div>
   );
 
   return (
     <div className={`revision-contenido${conDibujo ? " revision-contenido--ancho" : ""}`}>
-      <TituloPaso>{carro.nombre}</TituloPaso>
-      <p className="revision-indicacion">
-        {conDibujo ? "Toca en el carro el lugar que vas a revisar." : "Elige el lugar que vas a revisar."}
-      </p>
+      <button type="button" className="revision-volver" onClick={onVolver}>← Volver al inicio</button>
+      <div className="carro-titulo">
+        <TituloPaso>{carro.nombre}</TituloPaso>
+        {grupo && <Patente codigo={grupo.codigo} />}
+      </div>
+      {grupo && <EstadoGrupo grupo={grupo} nombre={nombre} completa={completa} />}
+      {!completa && (
+        <p className="revision-indicacion">
+          {conDibujo ? "Toca en el carro el lugar que vas a revisar." : "Elige el lugar que vas a revisar."}
+        </p>
+      )}
       {conDibujo ? (
         <DiagramaCarro
           dibujo={dibujo}
@@ -124,7 +134,7 @@ function DondeEsta({ carro, lugar }) {
 function agrupar(items, separarPorLugar) {
   const grupos = [];
   for (const it of items) {
-    const lugar = separarPorLugar ? it.ubicacion_detalle ?? "Sin lugar asignado" : null;
+    const lugar = separarPorLugar ? lugarDe(it) : null;
     const ultimo = grupos[grupos.length - 1];
     if (ultimo && ultimo.lugar === lugar && ultimo.subcategoria === it.subcategoria) ultimo.items.push(it);
     else grupos.push({ lugar, subcategoria: it.subcategoria, items: [it] });
@@ -132,32 +142,38 @@ function agrupar(items, separarPorLugar) {
   return grupos;
 }
 
-// ── Paso 2: marcar los ítems del lugar elegido ──
-function ListaRevision({ carro, lugar, puedeVolver, onVolver, nombre, onNombre, resultados, onResultado, onGuardar }) {
+// Quién revisó antes el lugar y qué encontró. Solo en grupo se sabe quién fue.
+function YaRevisado({ avance, nombre }) {
+  const { realizada_por: quien, problemas } = avance;
+  const inicio = !quien ? "Este lugar ya se revisó" : quien === nombre ? "Ya revisaste este lugar" : `${quien} ya revisó este lugar`;
+  return (
+    <p className="revision-previa">
+      {inicio} a las {avance.fecha.slice(11, 16)}
+      {problemas > 0 && ` y ${contar(problemas, "ítem quedó", "ítems quedaron")} con problema`}.
+      Puedes revisarlo otra vez.
+    </p>
+  );
+}
+
+// ── Marcar los ítems del lugar elegido ──
+//   nombre: quién revisa, ya identificado antes de empezar
+function ListaRevision({ carro, lugar, avance, volverA, onVolver, nombre, resultados, onResultado, onGuardar }) {
   const [observacion, setObservacion] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [faltaNombre, setFaltaNombre] = useState(false);
   const [error, setError] = useState("");
-  const campoNombre = useRef(null);
 
   const todoElCarro = lugar === TODO_EL_CARRO;
-  const items = todoElCarro ? carro.items : carro.items.filter((it) => it.ubicacion_detalle === lugar);
+  const items = todoElCarro ? carro.items : carro.items.filter((it) => lugarDe(it) === lugar);
   const grupos = agrupar(items, todoElCarro && items.some((it) => it.ubicacion_detalle));
   const problemas = items.filter((it) => (resultados[it.id]?.resultado ?? "OK") !== "OK").length;
-  const avance = todoElCarro ? null : carro.avance.find((a) => a.lugar === lugar);
+  const previo = todoElCarro ? null : avance.find((a) => a.lugar === lugar);
   const posicion = todoElCarro ? null : LUGARES[claveLugar(lugar)]?.posicion;
 
   async function guardar() {
-    if (!nombre.trim()) {
-      setFaltaNombre(true);
-      campoNombre.current.focus();
-      return;
-    }
     try {
       setEnviando(true);
       setError("");
       await onGuardar({
-        realizada_por: nombre.trim(),
         observacion_general: observacion.trim() || null,
         gaveta: lugar,
         items: items.map((it) => {
@@ -174,9 +190,7 @@ function ListaRevision({ carro, lugar, puedeVolver, onVolver, nombre, onNombre, 
 
   return (
     <div className="revision-contenido">
-      {puedeVolver && (
-        <button type="button" className="revision-volver" onClick={onVolver}>← Volver al carro</button>
-      )}
+      <button type="button" className="revision-volver" onClick={onVolver}>← Volver al {volverA}</button>
 
       <div className="revision-cabecera">
         <div>
@@ -188,27 +202,9 @@ function ListaRevision({ carro, lugar, puedeVolver, onVolver, nombre, onNombre, 
         {!todoElCarro && <DondeEsta carro={carro} lugar={lugar} />}
       </div>
 
-      {avance && (
-        <p className="revision-previa">
-          Este lugar ya se revisó a las {avance.fecha.slice(11, 16)}
-          {avance.problemas > 0 && ` y ${contar(avance.problemas, "ítem quedó", "ítems quedaron")} con problema`}.
-          Puedes revisarlo otra vez.
-        </p>
-      )}
+      {previo && <YaRevisado avance={previo} nombre={nombre} />}
 
-      <label className="label">
-        Tu nombre
-        <input
-          ref={campoNombre}
-          className="input"
-          value={nombre}
-          autoComplete="name"
-          aria-invalid={faltaNombre}
-          onChange={(e) => { onNombre(e.target.value); setFaltaNombre(false); }}
-          placeholder="Ej: Juan Pérez"
-        />
-      </label>
-      {faltaNombre && <p className="error" role="alert">Escribe tu nombre para guardar la revisión.</p>}
+      <p>Revisas como <strong>{nombre}</strong>.</p>
 
       <p className="muted" style={{ marginTop: 16 }}>
         Todos los ítems parten en OK: marca solo los que tengan una falla o falten.
@@ -286,59 +282,143 @@ export default function RevisionCarroPublica() {
 
   const [carro, setCarro] = useState(null);
   const [error, setError] = useState("");
-  const [nombre, setNombre] = useState("");
+  const [aviso, setAviso] = useState("");
   const [resultados, setResultados] = useState({}); // item_id -> { resultado, observacion }; sin entrada = OK
   const [volviendoDe, setVolviendoDe] = useState(null);
   const [enviada, setEnviada] = useState(false);
 
+  // Quién hace la revisión individual. Se identifica una sola vez, antes de empezar.
+  const [revisor, setRevisor] = useState(() => leerRevisor(id));
+
+  // El grupo en que está este teléfono ({ clave, nombre, codigo }) y cómo va, según el servidor
+  const [participacion, setParticipacion] = useState(() => leerParticipacion(id));
+  const [grupo, setGrupo] = useState(null);
+  const [recienIniciado, setRecienIniciado] = useState(false);
+
   useEffect(() => {
     obtenerCarroPublico(id)
       .then(setCarro)
-      .catch(() => setError("No se encontró este carro, o el enlace ya no es válido."));
+      .catch((e) => setError(e.status ? "No se encontró este carro, o el enlace ya no es válido." : e.message));
   }, [id]);
 
   // Lugares en uso en este carro, en el orden en que vienen. Si ningún ítem tiene
   // lugar asignado, no tiene sentido ofrecer el paso de elegir.
-  const lugares = [...new Set((carro?.items ?? []).map((it) => it.ubicacion_detalle).filter(Boolean))];
-  const hayQueElegir = lugares.length > 0;
+  const lugares = [...new Set((carro?.items ?? []).map(lugarDe))];
+  const hayQueElegir = lugares.some((l) => l !== SIN_LUGAR);
 
-  // Lo elegido va en la dirección (?lugar=Gaveta 1, o ?todo=si): así el botón
-  // "atrás" del teléfono vuelve al carro en vez de salirse de la revisión.
+  // Cada paso va en la dirección, para que el botón "atrás" del teléfono vuelva al
+  // anterior en vez de salirse de la revisión:
+  //   ?modo=iniciar | unirse      identificarse para un grupo
+  //   ?modo=individual | grupo    el carro; con &lugar=Gaveta 1 o &todo=si, su lista.
+  //                               En individual, antes hay que identificarse.
+  const modo = params.get("modo");
+  const enGrupo = modo === "grupo" && participacion !== null;
+  const revisando = enGrupo || (modo === "individual" && revisor !== null);
   let elegido = SIN_ELEGIR;
   if (!hayQueElegir || params.has("todo")) elegido = TODO_EL_CARRO;
   else if (lugares.includes(params.get("lugar"))) elegido = params.get("lugar");
 
-  function elegir(lugar) {
-    setVolviendoDe(lugar);
-    setParams(lugar === TODO_EL_CARRO ? { todo: "si" } : { lugar });
-  }
+  // Cómo va el grupo: lo mueven todos, así que se vuelve a preguntar mientras se mira
+  // el carro. En el inicio también, para no ofrecer seguir en uno que ya se cerró. En
+  // una lista no hace falta, salvo que la página se haya recargado ahí y aún no se sepa.
+  const clave = participacion?.clave;
+  const enLista = revisando && elegido !== SIN_ELEGIR;
+  const atento = Boolean(clave) && (!enLista || grupo === null);
+  useEffect(() => {
+    if (!atento) return;
+    let vigente = true;
+    const actualizar = () => {
+      if (document.hidden) return;
+      obtenerGrupo(id, clave)
+        .then((g) => { if (vigente) setGrupo(g); })
+        .catch((e) => {
+          // 403 y 409: el servidor ya no lo reconoce, o el grupo se cerró. Lo demás
+          // (un corte de red) se arregla solo en el próximo intento.
+          if (!vigente || ![403, 409].includes(e.status)) return;
+          guardarParticipacion(id, null);
+          setParticipacion(null);
+          setGrupo(null);
+          if (modo === "grupo") {
+            setAviso(e.message);
+            setParams({}, { replace: true });
+          }
+        });
+    };
+    actualizar();
+    const reloj = setInterval(actualizar, MS_ACTUALIZAR_GRUPO);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => {
+      vigente = false;
+      clearInterval(reloj);
+      document.removeEventListener("visibilitychange", actualizar);
+    };
+  }, [id, clave, atento, modo, setParams]);
 
-  // "default" es la primera página de la visita: se abrió la dirección directa y
-  // no hay un paso anterior al que retroceder
-  function volver() {
-    if (location.key === "default") setParams({}, { replace: true });
+  // "default" es la primera página de la visita: se abrió la dirección directa y no
+  // hay un paso anterior al que retroceder
+  function volver(destino) {
+    if (location.key === "default") setParams(destino, { replace: true });
     else navigate(-1);
   }
 
+  function elegirModo(nuevo) {
+    setAviso("");
+    setVolviendoDe(null);
+    if (nuevo === "individual") {
+      ponerRevisor(null); // cada revisión que empieza pregunta quién es
+      // Al día con lo que otros revisaron desde que se abrió la página
+      obtenerCarroPublico(id).then(setCarro).catch(() => {});
+    }
+    setParams({ modo: nuevo });
+  }
+
+  function ponerRevisor(nuevo) {
+    guardarRevisor(id, nuevo);
+    setRevisor(nuevo);
+  }
+
+  function entrarAlGrupo({ clave: suClave, nombre: suNombre, ...estado }) {
+    const nueva = { clave: suClave, nombre: suNombre, codigo: estado.codigo };
+    guardarParticipacion(id, nueva);
+    setParticipacion(nueva);
+    setGrupo(estado);
+    setRecienIniciado(modo === "iniciar");
+    setParams({ modo: "grupo" }, { replace: true });
+  }
+
+  function elegirLugar(lugar) {
+    setVolviendoDe(lugar);
+    setParams(lugar === TODO_EL_CARRO ? { modo, todo: "si" } : { modo, lugar });
+  }
+
   async function guardar(revision) {
-    const { avance } = await enviarRevision(id, revision);
-    setCarro((c) => ({ ...c, avance }));
+    if (enGrupo) {
+      const { avance } = await enviarRevision(id, revision, clave);
+      setGrupo((g) => ({ ...g, avance }));
+    } else {
+      const { bombero_id, numero_registro } = revisor;
+      const { avance } = await enviarRevision(id, { ...revision, bombero_id, numero_registro });
+      setCarro((c) => ({ ...c, avance }));
+    }
     if (!hayQueElegir) {
       setEnviada(true);
       return;
     }
     toast(`Revisión guardada: ${revision.gaveta ?? "todo el carro"}.`, "success");
-    volver();
+    volver({ modo });
   }
 
   function marcar(itemId, cambio) {
     setResultados((r) => ({ ...r, [itemId]: { ...r[itemId], ...cambio } }));
   }
 
+  const nombre = enGrupo ? participacion.nombre : revisor?.nombre;
+  const avance = enGrupo ? grupo?.avance : carro?.avance;
+
   let contenido;
   if (error) {
     contenido = <div className="revision-contenido"><p className="error">{error}</p></div>;
-  } else if (!carro) {
+  } else if (!carro || (enGrupo && !grupo)) {
     contenido = <div className="revision-contenido"><p className="muted">Cargando...</p></div>;
   } else if (carro.items.length === 0) {
     contenido = (
@@ -347,6 +427,18 @@ export default function RevisionCarroPublica() {
         <p className="muted">Este carro no tiene ítems asignados actualmente.</p>
       </div>
     );
+  } else if (modo === "iniciar" || modo === "unirse" || (modo === "individual" && !revisor)) {
+    contenido = (
+      <Identificarse
+        key={modo}
+        carro={carro}
+        para={modo}
+        onListo={modo === "individual" ? ponerRevisor : entrarAlGrupo}
+        onVolver={() => volver({})}
+      />
+    );
+  } else if (!revisando) {
+    contenido = <InicioRevision carro={carro} participacion={participacion} aviso={aviso} onElegir={elegirModo} />;
   } else if (enviada) {
     contenido = (
       <div className="revision-contenido">
@@ -354,18 +446,31 @@ export default function RevisionCarroPublica() {
         <p className="revision-indicacion">Gracias, {nombre}. Tu revisión de {carro.nombre} quedó registrada.</p>
       </div>
     );
+  } else if (enGrupo && recienIniciado) {
+    contenido = <CodigoListo codigo={grupo.codigo} onSeguir={() => setRecienIniciado(false)} />;
   } else if (elegido === SIN_ELEGIR) {
-    contenido = <ElegirLugar carro={carro} lugares={lugares} volviendoDe={volviendoDe} onElegir={elegir} />;
+    contenido = (
+      <ElegirLugar
+        carro={carro}
+        lugares={lugares}
+        avance={avance}
+        grupo={enGrupo ? grupo : null}
+        nombre={nombre}
+        volviendoDe={volviendoDe}
+        onElegir={elegirLugar}
+        onVolver={() => volver({})}
+      />
+    );
   } else {
     contenido = (
       <ListaRevision
         key={elegido ?? "todo"}
         carro={carro}
         lugar={elegido}
-        puedeVolver={hayQueElegir}
-        onVolver={volver}
+        avance={avance}
+        volverA={hayQueElegir ? "carro" : "inicio"}
+        onVolver={() => volver(hayQueElegir ? { modo } : {})}
         nombre={nombre}
-        onNombre={setNombre}
         resultados={resultados}
         onResultado={marcar}
         onGuardar={guardar}

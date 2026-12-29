@@ -755,9 +755,11 @@ h1, h2, h3 { margin: 0; }
 /* --marca es el verde agua con que la compania marca su material: aqui senala
    lo que se puede tocar y lo que ya esta revisado. --rotulo usa la letra
    condensada que trae cada telefono, sin descargar fuentes. */
-.revision-publica {
+:root {
     --marca: #1fd0b4;
     --rotulo: Bahnschrift, "HelveticaNeue-CondensedBold", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif;
+}
+.revision-publica {
     min-height: 100vh;
     background: var(--bg);
 }
@@ -783,6 +785,118 @@ h1, h2, h3 { margin: 0; }
     outline: none;
 }
 .revision-indicacion { margin: 4px 0 16px; font-size: 16px; color: var(--text-dim); }
+
+/* Inicio: individual, en grupo o unirse */
+.inicio-opciones { display: grid; gap: 10px; margin-top: 16px; }
+.inicio-opcion {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid #3a3a3a;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+}
+.inicio-opcion strong { color: var(--text); font-size: 18px; }
+.inicio-opcion--destacada { border-color: var(--marca); }
+.inicio-opcion:hover { background: var(--surface2); }
+.inicio-opcion:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+
+/* Revision en grupo. El codigo va escrito como una patente: placa blanca con filete,
+   la misma letra de los rotulos del carro. */
+.patente {
+    display: inline-block;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border-radius: 5px;
+    background: #f2f3f2;
+    box-shadow: inset 0 0 0 2px #f2f3f2, inset 0 0 0 3px #111;
+    color: #111;
+    font-family: var(--rotulo);
+    font-stretch: condensed;
+    font-weight: 700;
+    font-size: 24px;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.patente--grande {
+    display: block;
+    margin: 6px 0 22px;
+    padding: 14px 8px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 5px #f2f3f2, inset 0 0 0 8px #111;
+    font-size: clamp(64px, 21vw, 120px);
+    line-height: 1.1;
+    text-align: center;
+}
+.grupo-pasos { display: grid; gap: 6px; margin: 8px 0 16px; padding-left: 22px; }
+.grupo-seguir, .grupo-formulario .btn-primary { width: 100%; min-height: 48px; margin-top: 6px; font-size: 16px; }
+.grupo-formulario { display: grid; gap: 14px; }
+.grupo-formulario .label { font-size: 14px; }
+.grupo-formulario .input { min-height: 48px; }
+.grupo-formulario .error { margin: 0; }
+.revision-publica .input.campo-codigo {
+    font-family: var(--rotulo);
+    font-stretch: condensed;
+    font-weight: 700;
+    font-size: 26px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.campo-codigo::placeholder { color: #4d4d4d; }
+.revision-publica .input.campo-numero { font-size: 22px; letter-spacing: 0.04em; }
+
+/* A quien pertenece el N° de registro que se escribio */
+.quien-soy {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding: 14px;
+    border-left: 4px solid var(--marca);
+    background: var(--surface);
+}
+.quien-soy strong { display: block; font-size: 19px; line-height: 1.3; }
+.quien-soy span { color: var(--text-dim); font-size: 14px; }
+.quien-soy .btn-light { flex: 0 0 auto; min-height: 44px; }
+
+.carro-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.grupo-equipo { margin: 6px 0; font-size: 15px; }
+.grupo-equipo summary { padding: 4px 0; cursor: pointer; }
+.grupo-equipo ul { display: grid; gap: 3px; margin: 2px 0 8px; padding-left: 20px; color: var(--text-dim); }
+
+/* Historial del carro: una revision, o una en grupo con las de cada lugar adentro */
+.historial-fila {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.historial-fila:focus-visible { outline: 2px solid var(--marca); outline-offset: 4px; }
+.historial-lugar { padding: 10px 0; border-top: 1px solid var(--border); }
+.historial .patente {
+    margin-left: 10px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px #f2f3f2, inset 0 0 0 2px #111;
+    font-size: 15px;
+    line-height: 1;
+}
 
 /* El carro como menu. Los anchos de columna los pone DiagramaCarro (a escala). */
 .carro-vistas { display: grid; grid-template-columns: var(--trasera) var(--resto); gap: 14px 16px; align-items: start; }
