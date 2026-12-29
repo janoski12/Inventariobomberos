@@ -81,6 +81,21 @@ reject creating/editing an item into an already-assigned state for this
 reason — assignment only ever happens through this flow. See
 `backend/routes/actas.js`.
 
+**Truck reviews are one `revision_carro` row per place, individually or in a
+group.** A group (`backend/lib/revisionCarro.js`) only adds `grupo_id` to those
+same rows, so reports and per-item queries need no special case; only the
+truck's history collapses them into one entry. Phones have no login: people
+identify themselves once with their registration number (`POST .../identificar`
+resolves it to a name, under a global per-minute cap because the numbers are 3-4
+digits), and every later call sends the `bombero_id` + number pair, re-checked
+server-side. Joining a group returns a per-participant key that the client keeps
+in `localStorage` and sends as the `x-participante` header instead; the
+reviewer's name always comes from the DB, never from the request body. Public
+responses must not list bomberos nor say who reviewed what (`avancePorLugar`
+without a group id omits it). Items with no `ubicacion_detalle` are reviewed as
+a place called `Sin lugar asignado`, a constant duplicated in the backend lib
+and `RevisionCarroPublica.jsx`; `gaveta = NULL` still means the whole truck.
+
 **Free-text catalog fields are canonicalized against existing values**, not
 validated against a fixed list. `canonizarValorLibre(campo, valor)` in
 `backend/lib/helpers.js` checks `item.{subcategoria,marca,modelo,talla}` for

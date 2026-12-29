@@ -443,6 +443,7 @@ async function cargaCompleta(wb, responsable, { antesDeEscribir } = {}) {
         db.prepare("DELETE FROM acta_entrega").run();
         db.prepare("DELETE FROM revision_carro_item").run();
         db.prepare("DELETE FROM revision_carro").run();
+        db.prepare("DELETE FROM revision_grupo").run(); // sus participantes caen en cascada
         db.prepare("DELETE FROM movimiento").run();
         db.prepare("DELETE FROM control").run();
         db.prepare("DELETE FROM item").run();

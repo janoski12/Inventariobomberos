@@ -89,6 +89,35 @@ try { db.exec("ALTER TABLE usuario ADD COLUMN recuperacion_expira INTEGER"); } c
 // carro completo. NULL significa que la revision cubrio el carro completo.
 try { db.exec("ALTER TABLE revision_carro ADD COLUMN gaveta TEXT"); } catch {}
 
+// Migracion: revisiones en grupo (ver lib/revisionCarro.js). El código las
+// identifica para siempre, por eso es unico. Los nombres se guardan ademas del
+// vinculo al bombero: el historial los conserva aunque despues se elimine su ficha.
+// total_lugares es la cantidad que tenia el carro ese dia.
+try {
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS revision_grupo (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo        TEXT NOT NULL UNIQUE,
+            ubicacion_id  INTEGER NOT NULL REFERENCES ubicacion(id) ON DELETE CASCADE,
+            iniciada_por  TEXT NOT NULL,
+            total_lugares INTEGER NOT NULL,
+            fecha         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        );
+        CREATE TABLE IF NOT EXISTS revision_grupo_participante (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            grupo_id   INTEGER NOT NULL REFERENCES revision_grupo(id) ON DELETE CASCADE,
+            bombero_id INTEGER REFERENCES bombero(id) ON DELETE SET NULL,
+            nombre     TEXT NOT NULL,
+            clave      TEXT NOT NULL UNIQUE,
+            fecha      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+            UNIQUE (grupo_id, bombero_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_revision_grupo_ubicacion ON revision_grupo(ubicacion_id, fecha);
+    `);
+} catch {}
+try { db.exec("ALTER TABLE revision_carro ADD COLUMN grupo_id INTEGER REFERENCES revision_grupo(id)"); } catch {}
+try { db.exec("CREATE INDEX IF NOT EXISTS idx_revision_carro_grupo ON revision_carro(grupo_id) WHERE grupo_id IS NOT NULL"); } catch {}
+
 // La tabla asignacion_pendiente (un item por acta) se reemplazo por acta_entrega +
 // acta_entrega_item (varios items por acta). No hubo datos reales en producción
 // bajo el modelo anterior, asi que se descarta en vez de migrarla.

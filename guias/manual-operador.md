@@ -189,26 +189,48 @@ la última revisión.
 
 ### Revisión física (sin cuenta)
 
-1. En **Carros** o en la ficha del carro → *QR de revisión* → imprime la
-   etiqueta y pégala dentro del carro. Es distinto del QR de la ficha.
-2. Cualquier bombero lo escanea con su teléfono **conectado a la red del
-   cuartel** y ve el **dibujo del carro** por el lado conductor, el lado
-   copiloto y atrás. Toca el lugar que va a revisar: una gaveta (**G-1** a
-   **G-4**), una cajonera (**C-1** a **C-4**), la cabina, el techo o el cuerpo
-   bomba. También puede revisar **todo el carro** en una sola lista.
-3. Escribe su nombre y marca los ítems con **Falla** o **Faltante**, con una
-   observación si hace falta. Los demás quedan en **OK**. Luego, *Guardar
-   revisión*.
-4. Vuelve al dibujo para seguir con otro lugar, sin escanear de nuevo.
+En **Carros** o en la ficha del carro → *QR de revisión* → imprime la etiqueta y
+pégala dentro del carro. Es distinto del QR de la ficha.
+
+Cualquier bombero lo escanea con su teléfono **conectado a la red del cuartel**
+y elige cómo revisar:
+
+- **Individual:** revisa por su cuenta.
+- **En grupo:** recibe un **código** (por ejemplo, *KMR 482*) para dárselo a los
+  demás.
+- **Unirme a una revisión:** escribe el código que le dieron.
+
+En los tres casos escribe primero su **N° de registro**, toca *Buscar* y confirma
+que el nombre que aparece es el suyo. Se pregunta una sola vez, antes de empezar.
+
+Luego, para revisar:
+
+1. En el **dibujo del carro** (lado conductor, lado copiloto y atrás), toca un
+   lugar: una gaveta (**G-1** a **G-4**), una cajonera (**C-1** a **C-4**), la
+   cabina, el techo o el cuerpo bomba. Los números impares van al lado conductor
+   y los pares al copiloto; 1 y 2 quedan junto a la cabina, 3 y 4 atrás. También
+   se puede revisar **todo el carro** en una sola lista.
+2. Marca los ítems con **Falla** o **Faltante**, con una observación si hace
+   falta. Los demás quedan en **OK**. Luego, *Guardar revisión*.
+3. Vuelve al dibujo para seguir con otro lugar, sin escanear de nuevo.
 
 En el dibujo, un lugar en **verde agua** ya se revisó y está sin problemas; en
 **naranjo**, ya se revisó y tiene ítems con falla o faltantes (el número dice
-cuántos). Las marcas duran 12 horas e incluyen lo que revisaron los demás, así
-varios pueden repartirse el carro. Se actualizan al abrir la página y al
-guardar.
+cuántos). En una revisión individual, las marcas son de las últimas 12 horas, de
+cualquier persona.
 
-Los números impares van al lado conductor y los pares al lado copiloto; 1 y 2
-quedan junto a la cabina, 3 y 4 atrás.
+**En grupo**, las marcas son las de ese grupo y se actualizan solas en todos los
+teléfonos. Al abrir un lugar ya revisado se ve quién lo hizo. Cuando no queda
+ninguno aparece **Revisión completa**: no hay que cerrarla. El código sirve por
+12 horas; si alguien cierra la página o vuelve a escanear el QR, puede *Seguir
+en la revisión* sin escribirlo de nuevo.
+
+Solo pueden revisar los bomberos **activos** con su N° de registro cargado en
+**Bomberos**. Si a alguien no lo encuentra, revisa ahí su ficha.
+
+En la ficha del carro, el **historial** muestra cada revisión en grupo como una
+sola, con su código, quiénes participaron y cuántos lugares alcanzaron a revisar.
+Al tocarla se ve qué revisó cada persona.
 
 La revisión **no cambia el estado oficial** del ítem. El encargado de material
 revisa los hallazgos en **Reportes → Fallas o faltantes en revisiones de
