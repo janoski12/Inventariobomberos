@@ -1595,6 +1595,59 @@ describe("Revisión pública de una sola gaveta del carro", () => {
     });
 });
 
+describe("Avance de la revisión del carro por lugar", () => {
+    let carroId, cascoId, guanteId, linternaId;
+    const verAvance = async () => (await request(app).get(`/api/carros-publico/${carroId}`)).body.avance;
+    const revisar = (gaveta, items) => request(app).post(`/api/carros-publico/${carroId}/revisiones`)
+        .send({ realizada_por: "Bombero Avance", gaveta, items });
+    const resumen = (avance) => avance.map((a) => [a.lugar, a.problemas]);
+
+    test("un carro sin revisiones no tiene avance", async () => {
+        const carro = await request(app).post("/api/ubicaciones").set(auth(adminToken))
+            .send({ nombre: "Carro Avance Test", tipo: "CARRO" });
+        carroId = carro.body.id;
+        const crear = async (descripcion, ubicacion_detalle) => (await request(app).post("/api/items").set(auth(adminToken))
+            .send({ categoria: "EPP", descripcion, ubicacion_actual_id: carroId, ubicacion_detalle })).body.id;
+        cascoId = await crear("Casco avance", "Gaveta 1");
+        guanteId = await crear("Guante avance", "Gaveta 2");
+        linternaId = await crear("Linterna avance sin lugar", null);
+
+        assert.deepEqual(await verAvance(), []);
+    });
+
+    test("revisar una gaveta la marca solo a ella, y no expone quién la revisó", async () => {
+        const res = await revisar("Gaveta 1", [{ item_id: cascoId, resultado: "FALLA", observacion: "Correa cortada" }]);
+        assert.equal(res.status, 201);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 1]], "el envío devuelve el avance ya actualizado");
+
+        const avance = await verAvance();
+        assert.deepEqual(avance, res.body.avance);
+        assert.deepEqual(Object.keys(avance[0]).sort(), ["fecha", "lugar", "problemas"]);
+    });
+
+    test("revisar todo el carro marca cada lugar solo con sus propios problemas", async () => {
+        const res = await revisar(null, [
+            { item_id: cascoId, resultado: "OK" },
+            { item_id: guanteId, resultado: "FALTANTE" },
+            { item_id: linternaId, resultado: "FALLA" },
+        ]);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 1]]);
+    });
+
+    test("vale la última revisión de cada lugar", async () => {
+        const res = await revisar("Gaveta 2", [{ item_id: guanteId, resultado: "OK" }]);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0], ["Gaveta 2", 0]]);
+    });
+
+    test("las revisiones de hace más de 12 horas ya no cuentan", async () => {
+        db.prepare("UPDATE revision_carro SET fecha = datetime('now', 'localtime', '-13 hours') WHERE ubicacion_id=?").run(carroId);
+        assert.deepEqual(await verAvance(), []);
+
+        const res = await revisar("Gaveta 1", [{ item_id: cascoId, resultado: "OK" }]);
+        assert.deepEqual(resumen(res.body.avance), [["Gaveta 1", 0]]);
+    });
+});
+
 describe("Sub-filtro de gaveta al buscar dentro de un carro", () => {
     let carroId, itemGaveta1Id, itemGaveta2Id, itemSinGavetaId;
 

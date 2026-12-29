@@ -22,7 +22,8 @@ fechas de vencimiento y registro de uso.
 - **Carros** — módulo aparte con los ítems asignados a los carros de bomberos,
   su gaveta/compartimiento exacto y el historial de revisiones físicas. La
   revisión la puede registrar cualquier bombero **sin cuenta en el sistema**,
-  escaneando el QR de revisión pegado en el carro.
+  escaneando el QR de revisión pegado en el carro y tocando en un **dibujo del
+  carro** el lugar que va a revisar.
 - **Ubicaciones** — gestión con código QR generado automáticamente (`UBIC-XXXX`),
   descargable como etiqueta PNG imprimible que enlaza a la ficha de la ubicación.
 - **Material de Trauma** — control de fechas de recepción/vencimiento, estado de
@@ -323,18 +324,31 @@ La revisión física la hace cualquier bombero, sin necesidad de cuenta:
 
 1. Desde el módulo Carros (o la ficha de un carro), un admin/operador descarga
    el **QR de revisión** — distinto del QR de ficha — y lo pega dentro del carro.
-2. Cualquier bombero lo escanea con su teléfono y llega directo a un formulario
-   público (`/revision-carro/:id`) con la lista de ítems de ese carro.
-3. Marca cada ítem como OK / Falla / Faltante, agrega una observación si
-   corresponde, escribe su nombre y guarda. No necesita usuario ni clave.
+2. Cualquier bombero lo escanea con su teléfono y llega directo a una página
+   pública (`/revision-carro/:id`) con el dibujo del carro, donde toca el lugar
+   que va a revisar (o elige todo el carro).
+3. Marca cada ítem de ese lugar como OK / Falla / Faltante, agrega una
+   observación si corresponde, escribe su nombre y guarda. No necesita usuario
+   ni clave. Vuelve al dibujo, que marca lo ya revisado en las últimas 12 horas
+   por cualquier persona.
 
 La revisión queda como un registro histórico aparte (no cambia el `estado`
 oficial del ítem): el encargado de material la revisa desde la ficha
 autenticada del carro y decide si corresponde cambiar el estado de algún ítem
 por el flujo normal.
 
+**Dibujos de los carros.** Son SVG propios, a escala, en
+`frontend/src/components/DibujoCarro.jsx`; los lugares y sus coordenadas están
+en `frontend/src/utils/lugaresCarro.js`. Hoy existen para **B-10** y **BX-10**
+y se enlazan por el **nombre del carro** y el texto de la **gaveta** de cada
+ítem ("Gaveta 1", "Cajonera 1", "Cabina", "Techo", "Cuerpo bomba"), sin importar
+mayúsculas ni tildes. Un carro sin dibujo muestra sus lugares como una lista, y
+un lugar que no está en el dibujo aparece en una lista junto a él.
+
 > **Nota de seguridad**: `/revision-carro/:id` es la única ruta pública del
-> sistema fuera del ingreso y la recuperación de contraseña. Solo permite leer los ítems de ESE carro y
+> sistema fuera del ingreso y la recuperación de contraseña. Solo permite leer
+> los ítems de ESE carro y qué lugares se revisaron en las últimas 12 horas y
+> con cuántos problemas (sin decir quién los revisó ni qué ítem falló), y
 > registrar una revisión (no edita inventario ni expone otros datos), pero no
 > valida quién la envía más allá del nombre que la persona escribe — cualquiera
 > con el enlace o una foto del QR puede hacerlo. Es un riesgo aceptado para una

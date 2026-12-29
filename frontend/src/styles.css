@@ -752,7 +752,15 @@ h1, h2, h3 { margin: 0; }
 .dashboard-alerta--neutral .dashboard-alerta-label { color: var(--text-dim); }
 
 /* ===== REVISION PUBLICA DE CARROS (sin login) ===== */
-.revision-publica { min-height: 100vh; background: var(--bg); }
+/* --marca es el verde agua con que la compania marca su material: aqui senala
+   lo que se puede tocar y lo que ya esta revisado. --rotulo usa la letra
+   condensada que trae cada telefono, sin descargar fuentes. */
+.revision-publica {
+    --marca: #1fd0b4;
+    --rotulo: Bahnschrift, "HelveticaNeue-CondensedBold", "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif;
+    min-height: 100vh;
+    background: var(--bg);
+}
 .revision-publica-header {
     background: var(--surface);
     border-bottom: 3px solid var(--accent);
@@ -762,21 +770,156 @@ h1, h2, h3 { margin: 0; }
     align-items: center;
     gap: 12px;
 }
+.revision-publica .app-header-title { display: block; } /* aqui no compite con acciones de usuario */
 
-.revision-btn {
-    flex: 1;
-    padding: 10px 12px;
-    border-radius: var(--radius);
-    border: 2px solid var(--border);
-    background: var(--surface2);
-    color: var(--text-dim);
+.revision-contenido { max-width: 640px; margin: 0 auto; padding: 18px 16px 32px; }
+.revision-contenido--ancho { max-width: 1180px; }
+.revision-titulo {
+    font-family: var(--rotulo);
+    font-stretch: condensed;
+    font-weight: 700;
+    font-size: 44px;
+    line-height: 1.05;
+    outline: none;
+}
+.revision-indicacion { margin: 4px 0 16px; font-size: 16px; color: var(--text-dim); }
+
+/* El carro como menu. Los anchos de columna los pone DiagramaCarro (a escala). */
+.carro-vistas { display: grid; grid-template-columns: var(--trasera) var(--resto); gap: 14px 16px; align-items: start; }
+.carro-vista { margin: 0; grid-column: 1 / -1; min-width: 0; }
+.carro-vista--trasera { grid-column: 1; }
+.carro-vista figcaption { margin-bottom: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+.carro-lienzo {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    background: linear-gradient(#2b3237 0 93.9%, #1c2125 93.9%); /* muro y piso */
+}
+.dibujo-carro { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dibujo-carro .trazo { stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.rotulo-carro { font-family: var(--rotulo); font-stretch: condensed; font-weight: 700; }
+.persiana, .tapa, .puerta { transition: transform 0.36s cubic-bezier(0.3, 0, 0.2, 1); }
+.chorro path { transition: stroke-dashoffset 0.32s linear; } /* al cortarse: lo que demora en irse la cola */
+.chorro--abierto path { transition-duration: 0.9s; }
+
+.zona {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    outline: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.zona-marco { position: absolute; border: 2px solid transparent; border-radius: 5px; }
+.zona:hover .zona-marco, .zona:active .zona-marco { border-color: var(--marca); background: rgba(31, 208, 180, 0.18); }
+.zona:focus-visible .zona-marco { border-color: #fff; box-shadow: 0 0 0 3px var(--marca); }
+
+.placa {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.12s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: #f2f3f2;
+    color: #111;
+    font-family: var(--rotulo);
+    font-stretch: condensed;
     font-weight: 700;
     font-size: 14px;
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
-.revision-btn--ok.revision-btn--activo    { border-color: var(--c-operativo); color: var(--c-operativo); background: rgba(76,175,80,.12); }
-.revision-btn--falla.revision-btn--activo { border-color: var(--c-fuera-servicio); color: var(--c-fuera-servicio); background: rgba(239,83,80,.12); }
+.placa svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.placa-cuenta { min-width: 17px; padding: 0 4px; border-radius: 9px; background: #111; color: var(--c-mantencion); font-size: 12px; text-align: center; }
+.zona--abierta .placa   { opacity: 0; }
+.zona--revisado .placa  { background: var(--marca); }
+.zona--problemas .placa { background: var(--c-mantencion); }
+
+.carro-resumen { display: grid; gap: 10px; align-content: start; justify-items: start; padding-top: 26px; }
+.carro-resumen p { margin: 0; }
+.carro-avance { font-size: 15px; color: var(--text-dim); }
+.carro-avance strong { color: var(--text); }
+.carro-lista { display: grid; gap: 8px; width: 100%; }
+.carro-lista-lugar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; width: 100%; text-align: left; color: var(--text); }
+
+@media (min-width: 700px) { /* tambien el telefono apaisado: las tres vistas caben sin bajar */
+    .carro-vistas { grid-template-columns: var(--lateral) var(--lateral) var(--trasera); }
+    .carro-vista, .carro-vista--trasera { grid-column: auto; }
+    .carro-resumen { grid-column: 1 / -1; padding-top: 4px; max-width: 420px; }
+}
+@media (min-width: 900px) {
+    .placa { font-size: 16px; }
+}
+
+/* Lista de items del lugar elegido */
+.revision-volver { padding: 8px 0; margin-bottom: 6px; border: 0; background: none; color: #ef9a9a; font: inherit; cursor: pointer; }
+.revision-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.revision-mapa {
+    position: relative;
+    flex: 0 0 auto;
+    height: 74px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: linear-gradient(#2b3237 0 93.9%, #1c2125 93.9%);
+}
+.revision-mapa span { position: absolute; border: 2px solid var(--marca); border-radius: 3px; }
+.revision-previa { margin: 0 0 16px; padding: 10px 12px; border-left: 3px solid var(--marca); background: var(--surface); font-size: 14px; }
+.revision-publica .input { font-size: 16px; } /* bajo 16px, el iPhone hace zoom al escribir */
+
+.revision-grupo {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 10px 0 8px;
+    background: var(--bg);
+    font-size: 16px;
+}
+.revision-grupo span { color: var(--text-dim); font-weight: 500; }
+.revision-item { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+.revision-item--problema { margin-left: -13px; padding-left: 10px; border-left: 3px solid var(--c-mantencion); }
+.revision-item-nombre { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.revision-opciones { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.revision-opcion { min-height: 44px; padding: 0 16px; border: 0; background: var(--surface); color: var(--text-dim); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.revision-opcion + .revision-opcion { border-left: 1px solid var(--border); }
+.revision-opcion[aria-pressed="true"] { background: #434a4f; color: #fff; }
+.revision-opcion--problema[aria-pressed="true"] { background: var(--c-mantencion); color: #111; }
+.revision-opcion:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+@media (min-width: 560px) {
+    .revision-item { grid-template-columns: 1fr auto; align-items: center; }
+    .revision-item > .input { grid-column: 1 / -1; margin-top: 0; }
+}
+
+.revision-barra {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 20px -16px -32px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 14px;
+}
+.revision-barra .btn-primary { min-height: 46px; padding: 0 20px; font-size: 15px; }
+.revision-barra .error { flex-basis: 100%; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    .persiana, .tapa, .puerta, .chorro path, .placa { transition: none; }
+}
 
 .link-button {
     background: transparent;
