@@ -192,9 +192,23 @@ la última revisión.
 1. En **Carros** o en la ficha del carro → *QR de revisión* → imprime la
    etiqueta y pégala dentro del carro. Es distinto del QR de la ficha.
 2. Cualquier bombero lo escanea con su teléfono **conectado a la red del
-   cuartel**. Puede revisar **todo el carro** o **una gaveta**.
-3. Marca cada ítem como **OK**, **Falla** o **Faltante**, agrega observaciones,
-   escribe su nombre y *Guardar revisión*.
+   cuartel** y ve el **dibujo del carro** por el lado conductor, el lado
+   copiloto y atrás. Toca el lugar que va a revisar: una gaveta (**G-1** a
+   **G-4**), una cajonera (**C-1** a **C-4**), la cabina, el techo o el cuerpo
+   bomba. También puede revisar **todo el carro** en una sola lista.
+3. Escribe su nombre y marca los ítems con **Falla** o **Faltante**, con una
+   observación si hace falta. Los demás quedan en **OK**. Luego, *Guardar
+   revisión*.
+4. Vuelve al dibujo para seguir con otro lugar, sin escanear de nuevo.
+
+En el dibujo, un lugar en **verde agua** ya se revisó y está sin problemas; en
+**naranjo**, ya se revisó y tiene ítems con falla o faltantes (el número dice
+cuántos). Las marcas duran 12 horas e incluyen lo que revisaron los demás, así
+varios pueden repartirse el carro. Se actualizan al abrir la página y al
+guardar.
+
+Los números impares van al lado conductor y los pares al lado copiloto; 1 y 2
+quedan junto a la cabina, 3 y 4 atrás.
 
 La revisión **no cambia el estado oficial** del ítem. El encargado de material
 revisa los hallazgos en **Reportes → Fallas o faltantes en revisiones de
