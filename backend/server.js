@@ -30,6 +30,7 @@ app.use("/api", require("./routes/bomberos"));
 app.use("/api", require("./routes/ubicaciones"));
 app.use("/api", require("./routes/carros"));
 app.use("/api", require("./routes/items"));
+app.use("/api", require("./routes/comandancia"));
 app.use("/api", require("./routes/actas"));
 app.use("/api", require("./routes/controles"));
 app.use("/api", require("./routes/trauma"));

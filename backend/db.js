@@ -118,6 +118,21 @@ try {
 try { db.exec("ALTER TABLE revision_carro ADD COLUMN grupo_id INTEGER REFERENCES revision_grupo(id)"); } catch {}
 try { db.exec("CREATE INDEX IF NOT EXISTS idx_revision_carro_grupo ON revision_carro(grupo_id) WHERE grupo_id IS NOT NULL"); } catch {}
 
+// Migracion: ultimo informe anual de la Comandancia que se cargo (una sola fila, ver
+// routes/comandancia.js). De ahi salen los valores unitarios, las cantidades del año
+// anterior y las hojas que se copian; datos es el JSON de lo que devuelve leerInforme().
+try {
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS informe_comandancia (
+            id          INTEGER PRIMARY KEY CHECK (id = 1),
+            archivo     TEXT NOT NULL,
+            cargado_por TEXT NOT NULL,
+            fecha       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+            datos       TEXT NOT NULL
+        );
+    `);
+} catch {}
+
 // La tabla asignacion_pendiente (un item por acta) se reemplazo por acta_entrega +
 // acta_entrega_item (varios items por acta). No hubo datos reales en producción
 // bajo el modelo anterior, asi que se descarta en vez de migrarla.

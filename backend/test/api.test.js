@@ -2092,6 +2092,291 @@ describe("Exportación de inventario a Excel: varias hojas (todo, trauma, asigna
     });
 });
 
+describe("Inventario anual en el formato de la Comandancia", () => {
+    const ExcelJS = require("exceljs");
+    const xlsx = require("xlsx");
+    const { agruparEnLineas, separarCantidad } = require("../lib/clasificacionComandancia");
+    const { armarLineas } = require("../lib/formatoComandancia");
+
+    // ── Clasificación: ítems sueltos, sin pasar por la BD ──
+    let correlativo = 0;
+    const item = (categoria, descripcion, datos = {}) => ({ id: ++correlativo, categoria, descripcion, estado: "OPERATIVO", ...datos });
+    const enCarro = (nombre) => ({ ubicacion: nombre, ubicacion_tipo: "CARRO", ubicacion_actual_id: nombre });
+    const resumir = (items) => agruparEnLineas(items).map((l) => `${l.hoja} / ${l.nombre}: ${l.cantidad}${l.bajas ? ` (-${l.bajas})` : ""}`);
+
+    test("la cantidad escrita en la descripción cuenta como unidades, una medida no", () => {
+        for (const [texto, unidades] of [
+            ["6 Mangueras de 50mm", 6], ["Llaves de acopla (4)", 4], ["3'Tubos endotraqueales", 3],
+            ["50 mm de manguera", 1], ["2 x 4 pino", 1], ["3M cinta", 1], ["Casco forestal (falta todo)", 1], ["Manguera 70", 1],
+        ]) assert.equal(separarCantidad(texto).unidades, unidades, texto);
+
+        assert.deepEqual(resumir([
+            item("OTRO", "6 Mangueras de 50mm", enCarro("B-10")),
+            item("HERRAMIENTA", "Mangueras 50 mm (3)", enCarro("B-10")),
+            item("EPP", "Manguera  50", enCarro("BX-10")),
+        ]), ["MAT. MENOR / Manguera 52 mm: 10"]);
+    });
+
+    test("cada ítem va a su hoja aunque la categoría esté mal puesta", () => {
+        assert.deepEqual(resumir([
+            item("EPP", "Radio", { marca: "Motorola", modelo: "DEP 550" }),
+            item("HERRAMIENTA", "Radio", { marca: "MOTOROLA", modelo: "Dep 550" }),
+            item("EPP", "silla"),
+            item("EPP", "Cilindro era", enCarro("B-10")),
+            item("OTRO", "Monitor"),                          // pantalla de computador
+            item("HERRAMIENTA", "Monitor", enCarro("B-10")),  // pitón monitor
+            item("OTRO", "Lona Azul", enCarro("BX-10")),
+            item("EPP", "casco", { marca: "MSA", modelo: "F1" }),
+            item("EPP", "Uniforme cuartel", { subcategoria: "PANTALON" }),
+            item("OTRO", "Cinturon Blanco"),
+        ]).sort(), [
+            "MAT. MENOR / Cilindro era: 1", "MAT. MENOR / Lona Azul: 1", "MAT. MENOR / Piton Monitor Protek 622: 1",
+            "MOBILIARIO Y ENSERES / Monitor: 1", "MOBILIARIO Y ENSERES / Silla: 1",
+            "RADIOCOMUNICACION / Radio Motorola DEP 550: 2",
+            "UNIFORMES / CASCO F1: 1", "UNIFORMES / CINTURON BLANCO: 1", "UNIFORMES / PANTALON CUARTEL: 1",
+        ]);
+    });
+
+    test("escrito de distintas formas es una sola línea, y los insumos de trauma van al final", () => {
+        assert.deepEqual(resumir([
+            item("TRAUMA", "Apósito", { marca: "Cranberry" }),
+            item("HERRAMIENTA", "Taladro", { marca: "UBERMANN", modelo: "Ubermann" }),
+            item("HERRAMIENTA", "TALADRO", { marca: "Ubermann" }),
+            item("HERRAMIENTA", "Halligan"),
+        ]), ["MAT. MENOR / Halligan: 1", "MAT. MENOR / Taladro UBERMANN: 2", "MAT. MENOR / Apósito Cranberry: 1"]);
+        assert.deepEqual(resumir([
+            item("EPP", "Guantes", { marca: "PRO TECH", modelo: "VISION" }),
+            item("EPP", "guante estructural", { marca: "Protech" }),
+            item("EPP", "GUANTES", { marca: "PRO TECH" }),
+        ]), ["UNIFORMES / GUANTES ESTRUCTURALES PRO TECH: 3"]);
+    });
+
+    test("un uniforme (chaqueta + pantalón) y un ERA (arnés + cilindro) cuentan una vez; lo que sobra va aparte", () => {
+        const lion = { marca: "LION" };
+        assert.deepEqual(resumir([
+            item("EPP", "Chaqueta estructural", lion), item("EPP", "CHAQUETA ESTRUCTURAL", lion), item("EPP", "Chaqueta", lion),
+            item("EPP", "Jardinera", lion), item("EPP", "jardinera estructural", lion),
+        ]), ["UNIFORMES / CHAQUETA ESTRUCTURAL LION: 1", "UNIFORMES / UNIFORMES DE TRABAJO LYON: 2"]);
+
+        const g1 = { marca: "MSA", modelo: "G1" };
+        const lineas = agruparEnLineas([
+            item("EPP", "Cilindro ERA", { ...g1, ...enCarro("B-10") }), item("EPP", "Cilindro ERA", { ...g1, ...enCarro("B-10") }),
+            item("EPP", "Cilindro ERA", { ...g1, ...enCarro("BX-10") }),
+            item("EPP", "Arnes ERA", { ...g1, ...enCarro("BX-10") }), item("EPP", "Arnes ERA", { ...g1, ...enCarro("B-10") }),
+        ]);
+        assert.deepEqual(lineas.map((l) => [l.nombre, l.cantidad, [...l.carros].sort()]), [
+            ["Cilindros MSA 4500 PSI (recambio)", 1, ["B-10"]], // el que sobra está en el B-10
+            ["ERA MSA G1 4500 PSI", 2, ["B-10", "BX-10"]],
+        ]);
+    });
+
+    test("una pieza dada de baja no completa un uniforme en uso", () => {
+        const iturri = { marca: "ITURRI" };
+        const baja = { ...iturri, estado: "BAJA" };
+        assert.deepEqual(resumir([
+            item("EPP", "Chaqueta estructural", iturri), item("EPP", "Jardinera estructural", baja), item("EPP", "Chaqueta estructural", baja),
+        ]), ["UNIFORMES / CHAQUETA ESTRUCTURAL ITURRI: 1", "UNIFORMES / UNIFORME ESTRUCTURAL ITURRI: 1 (-1)"]);
+    });
+
+    test("valor y año pasado salen del informe cargado; una línea repetida con dos valores queda sin valor", () => {
+        const linea = (nombre, valor, cantidad, anterior) => ({ hoja: "MAT. MENOR", tabla: "MAT. MENOR", nombre, valor, cantidad, anterior, unidad: null });
+        const informe = { anio: 2026, lineas: [linea("Combo", 500, 4, 3), linea("Halligan", 100, 2, 1), linea("Filtro Plano 110 mm", 70, 1, 1), linea("Filtro plano 110 mm", 90, 2, 2), linea("Chuzo", 40, 1, 1), linea("Gorgi", 10, 0, 1)] };
+        const items = [item("HERRAMIENTA", "Halligan"), item("HERRAMIENTA", "Filtro plano"), item("HERRAMIENTA", "Barreta")];
+        const ver = (anio) => armarLineas(items, informe, anio).map((l) => [l.nombre, l.cantidad, l.valor, l.anterior]);
+
+        // En el orden del informe; Combo y Chuzo no están en el sistema: quedan por completar.
+        // Gorgi ya estaba en cero y no vuelve a salir.
+        assert.deepEqual(ver(2027), [["Combo", null, 500, 4], ["Halligan", 1, 100, 2], ["Filtro Plano 110 mm", 1, null, 3], ["Chuzo", null, 40, 1], ["Barreta", 1, null, null]]);
+        // Mismo año (informe ya completado a mano): se respetan sus cantidades
+        assert.deepEqual(ver(2026), [["Combo", 4, 500, 3], ["Halligan", 1, 100, 1], ["Filtro Plano 110 mm", 1, null, 3], ["Chuzo", 1, 40, 1], ["Barreta", 1, null, null]]);
+        assert.deepEqual(ver(2030).map(([, , , anterior]) => anterior), [null, null, null, null, null]);
+    });
+
+    // ── API ──
+    const CUENTA = "No. 123456789";
+    // Informe del año anterior tal como lo llena la compañía, con valores inventados
+    function informeAnterior({ anio = 2026, hojas = ["INMUEBLES", "CUENTAS", "UNIFORMES", "MAT. MENOR", "MATERIAL MAYOR"] } = {}) {
+        const wb = xlsx.utils.book_new();
+        const datos = {
+            "MAT. MENOR": [
+                [], [], ["INVENTARIO GENERAL CUERPO DE BOMBEROS DE TEMUCO"], [], ["TESORERIA GENERAL"], [],
+                [null, anio, null, null, null, null, null, null, null, anio - 1, null, "TOTALES"],
+                ["MATERIAL MENOR", "CANTIDAD", "UNIDAD DESTINO", "UNICACIÓN", "FECHA ADQUISICION", "VALOR UNITARIO", "BAJAS", "No. Oficio baja", null, "CANTIDAD", null, "TOTAL CANT.", "TOTAL VALOR"],
+                ["Pértiga Comandancia ", 5, "B10", null, null, "$1.500", 1, null, null, 6, null, 4, 6000],
+                ["Bomba manual vieja", 2, "BX10", null, null, 700, 0, null, null, 2, null, 2, 1400],
+                ["Chaleco Reflectante Amarilo", 3, "B10", null, null, 50, 0, null, null, 3, null, 3, 150],
+                ["SUBTOTAL", null, null, null, null, 2200],
+                [], [null, 7],
+            ],
+            "UNIFORMES": [
+                [null, anio, null, null, null, null, null, anio - 1, null, "TOTALES"],
+                ["UNIFORMES DE PARADA", "CANTIDAD", "FECHA ADQUISICION", "VALOR UNITARIO", "BAJAS", "No. Oficio baja", null, "CANTIDAD", null, "TOTAL CANT.", "TOTAL VALOR"],
+                ["GUERRERA DE GALA", 9, null, 300, 0, null, null, 9, null, 9, 2700],
+                [null, 0, null, 0, 0, null, null, 0, null, 0, 0],
+                ["SUB TOTAL", 9],
+            ],
+            "CUENTAS": [["CUENTA CORRIENTE", CUENTA], ["SALDO", 98765]],
+            "INMUEBLES": [
+                ["TESORERIA GENERAL"], [],
+                ["BIENES RAICES Y EDIFICIOS", null, "Dirección", "Terreno Mts2"],
+                ["Cuartel de prueba ", null, "Calle 1", 500], [], ["OTROS INMUEBLES"],
+            ],
+            // Con una columna que el formato no trae, y sin que su total sume todas las filas
+            "MATERIAL MAYOR": [
+                ["TESORERIA GENERAL"], [],
+                ["MATERIAL RODANTE", "MARCA ", "MODELO", "AÑO", "VALOR ADQUISICION / ESTIMADO", "PATENTE"],
+                ["UNIDAD X-1", "Marca A", "M1", 1990, 1000, "AA-11"], ["UNIDAD X-2", "Marca B", "M2", 2000, "$2.500"], ["UNIDAD X-3", null, null, 2010, 4000], [],
+                ["TOTALES", null, null, null, 1000],
+            ],
+        };
+        for (const hoja of hojas) xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(datos[hoja]), hoja);
+        return xlsx.write(wb, { type: "buffer", bookType: "xlsx" });
+    }
+    const cargar = (buffer, nombre = "INVENTARIO COMPAÑIA 2026.xlsx") => request(app).post("/api/comandancia/informe").set(auth(adminToken)).attach("archivo", buffer, nombre);
+    async function exportar(anio) {
+        const res = await request(app).get(`/api/comandancia/exportar?anio=${anio}`).set(auth(adminToken)).buffer(true)
+            .parse((r, cb) => { const trozos = []; r.on("data", (c) => trozos.push(c)); r.on("end", () => cb(null, Buffer.concat(trozos))); });
+        assert.equal(res.status, 200);
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(res.body);
+        return { res, wb };
+    }
+    // Fila cuya primera celda es ese nombre, con las columnas de MAT. MENOR
+    function filaMenor(wb, nombre) {
+        let fila = null;
+        wb.getWorksheet("MAT. MENOR").eachRow((r) => { if (r.getCell(1).value === nombre) fila = r; });
+        const v = (c) => fila.getCell(c).value;
+        return fila && { numero: fila.number, cantidad: v("B"), unidad: v("C"), valor: v("E"), bajas: v("F"), anterior: v("I"), total: v("K"), valorTotal: v("L") };
+    }
+
+    test("preparar tres pértigas: una en un carro, una en bodega y una dada de baja", async () => {
+        const carro  = await request(app).post("/api/ubicaciones").set(auth(adminToken)).send({ nombre: "BQ-10", tipo: "CARRO" });
+        const bodega = await request(app).post("/api/ubicaciones").set(auth(adminToken)).send({ nombre: "Bodega Comandancia", tipo: "BODEGA" });
+        for (const [ubicacion, estado] of [[carro, "OPERATIVO"], [bodega, "FUERA_SERVICIO"], [bodega, "OPERATIVO"]]) {
+            const res = await request(app).post("/api/items").set(auth(adminToken))
+                .send({ categoria: "HERRAMIENTA", descripcion: "Pertiga comandancia", ubicacion_actual_id: ubicacion.body.id, estado });
+            assert.equal(res.status, 201);
+            if (estado === "OPERATIVO" && ubicacion === bodega) await request(app).post(`/api/items/${res.body.id}/estado`).set(auth(adminToken)).send({ estado: "BAJA" });
+        }
+    });
+
+    test("requiere sesión y un año válido", async () => {
+        assert.equal((await request(app).get("/api/comandancia")).status, 401);
+        assert.equal((await request(app).get("/api/comandancia/exportar?anio=2027")).status, 401);
+        for (const anio of ["", "abc", "1999"]) assert.equal((await request(app).get(`/api/comandancia/exportar?anio=${anio}`).set(auth(adminToken))).status, 400);
+    });
+
+    test("sin informe cargado propone el año en curso y deja el valor unitario en blanco", async () => {
+        const { body } = await request(app).get("/api/comandancia").set(auth(adminToken));
+        assert.equal(body.anio, Number(fechaISO().slice(0, 4)));
+        assert.equal(body.informe, null);
+        assert.equal(body.sin_valor, body.lineas);
+        assert.equal(body.sin_items, 0);
+
+        const { res, wb } = await exportar(2027);
+        assert.match(res.headers["content-disposition"], /2027\.xlsx/);
+        assert.deepEqual(wb.worksheets.map((w) => w.name), ["INMUEBLES", "MOBILIARIO Y ENSERES", "CUENTAS", "UNIFORMES", "RADIOCOMUNICACION", "MAT. MENOR", "MATERIAL MAYOR"]);
+        assert.deepEqual(["A7", "A8"].map((c) => wb.getWorksheet("MATERIAL MAYOR").getCell(c).value), ["MATERIAL RODANTE", null], "sin informe, solo los encabezados");
+        assert.equal(wb.getWorksheet("MAT. MENOR").getCell("B7").value, 2027);
+        assert.equal(wb.getWorksheet("MAT. MENOR").getCell("I7").value, 2026);
+        // Sin la columna de ubicación que trae el formato
+        for (const [hoja, fila, titulo] of [["MAT. MENOR", 8, "MATERIAL MENOR"], ["RADIOCOMUNICACION", 7, "EQUIPOS COMUNICACIÓN"]]) {
+            assert.deepEqual(wb.getWorksheet(hoja).getRow(fila).values.filter(Boolean),
+                [titulo, "CANTIDAD", "UNIDAD DESTINO", "FECHA ADQUISICION", "VALOR UNITARIO", "BAJAS", "No. Oficio baja", "CANTIDAD", "TOTAL CANT.", "TOTAL VALOR"]);
+        }
+
+        // Fuera de servicio sigue siendo de la compañía; solo la baja se descuenta
+        const f = filaMenor(wb, "Pertiga comandancia");
+        assert.deepEqual([f.cantidad, f.bajas, f.valor, f.anterior], [3, 1, null, null]);
+        assert.equal(f.unidad, "BQ10");
+        assert.deepEqual(f.total, { formula: `B${f.numero}-F${f.numero}`, result: 2 });
+    });
+
+    test("al cargar el informe anterior se toman sus valores y cantidades, y nada de Cuentas", async () => {
+        const res = await cargar(informeAnterior());
+        assert.equal(res.status, 200);
+        assert.equal(res.body.anio, 2027, "propone el año siguiente al del informe cargado");
+        assert.equal(res.body.informe.archivo, "INVENTARIO COMPAÑIA 2026.xlsx");
+        assert.equal(res.body.sin_items, 3);
+        assert.doesNotMatch(db.prepare("SELECT datos FROM informe_comandancia").get().datos, /123456789|98765/, "no debe guardar los datos bancarios");
+
+        const { wb } = await exportar(2027);
+        const f = filaMenor(wb, "Pértiga Comandancia");
+        assert.deepEqual([f.cantidad, f.valor, f.anterior], [3, 1500, 4], "del año pasado se descuentan sus bajas");
+        assert.deepEqual(f.valorTotal, { formula: `K${f.numero}*E${f.numero}`, result: 3000 });
+        assert.equal(filaMenor(wb, "Chaleco Reflectante Amarillo").valor, 50, "la errata del formato sale corregida, con su valor");
+
+        // Estaba en el informe y no en el sistema: se conserva con la cantidad por completar
+        const vieja = filaMenor(wb, "Bomba manual vieja");
+        assert.deepEqual([vieja.cantidad, vieja.unidad, vieja.valor, vieja.anterior], [null, "BX10", 700, 2]);
+        const parada = [];
+        wb.getWorksheet("UNIFORMES").eachRow((r) => parada.push(r.getCell(1).value));
+        assert.ok(parada.indexOf("GUERRERA DE GALA") > parada.indexOf("UNIFORMES DE PARADA"));
+        assert.ok(parada.indexOf("GUERRERA DE GALA") < parada.indexOf("OTROS UNIFORMES"));
+    });
+
+    test("Inmuebles y Material mayor se copian del informe cargado; Cuentas sale en blanco con las fechas del cierre", async () => {
+        const { wb } = await exportar(2027);
+        const ver = (hoja, celdas) => celdas.map((c) => wb.getWorksheet(hoja).getCell(c).value);
+        assert.deepEqual(ver("INMUEBLES", ["A7", "C7", "A8", "C8", "D8", "A9", "A10"]), ["BIENES RAICES Y EDIFICIOS", "Dirección", "Cuartel de prueba", "Calle 1", 500, null, "OTROS INMUEBLES"]);
+        assert.deepEqual(ver("MATERIAL MAYOR", ["A8", "B8", "D8", "F7", "F8", "E9", "A10"]), ["UNIDAD X-1", "Marca A", 1990, "PATENTE", "AA-11", 2500, "UNIDAD X-3"]);
+        assert.deepEqual(ver("MATERIAL MAYOR", ["A12", "E12"]), ["TOTALES", { formula: "SUM(E8:E11)", result: 7500 }]);
+
+        assert.deepEqual(ver("CUENTAS", ["A8", "A11", "A31"]), ["SALDO AL 31/12/2026", "SALDO AL 01/01/2026", "TOTAL A RECAUDAR 2026"]);
+        assert.deepEqual(ver("CUENTAS", ["C7", "C8", "C14", "C22", "D28", "D31"]), [null, null, null, null, null, null]);
+        const todo = [];
+        wb.eachSheet((ws) => ws.eachRow((r) => r.eachCell((c) => todo.push(String(c.value)))));
+        assert.ok(!todo.some((v) => /123456789|98765/.test(v)), "los datos bancarios no deben salir en el Excel");
+    });
+
+    test("el subtotal suma todas las filas de la tabla", async () => {
+        const { wb } = await exportar(2027);
+        const ws = wb.getWorksheet("MAT. MENOR");
+        let subtotal = null, suma = 0;
+        ws.eachRow((r, n) => {
+            if (r.getCell(1).value === "SUB TOTAL") subtotal = r;
+            else if (n > 8) suma += r.getCell("K").result ?? 0;
+        });
+        assert.deepEqual(subtotal.getCell("K").value, { formula: `SUM(K9:K${subtotal.number - 1})`, result: suma });
+    });
+
+    test("el Excel exportado sirve como informe anterior del año siguiente, con los valores escritos a mano", async () => {
+        const { wb } = await exportar(2027);
+        const ws = wb.getWorksheet("MAT. MENOR");
+        ws.getCell(`E${filaMenor(wb, "Pértiga Comandancia").numero}`).value = 1800;
+        wb.getWorksheet("CUENTAS").getCell("C7").value = CUENTA;
+        const res = await cargar(await wb.xlsx.writeBuffer(), "INVENTARIO 2027.xlsx");
+        assert.equal(res.status, 200);
+        assert.equal(res.body.anio, 2028);
+
+        const siguiente = (await exportar(2028)).wb;
+        const f = filaMenor(siguiente, "Pértiga Comandancia");
+        assert.deepEqual([f.cantidad, f.valor, f.anterior], [3, 1800, 2]);
+        assert.equal(siguiente.getWorksheet("MATERIAL MAYOR").getCell("A10").value, "UNIDAD X-3");
+        assert.deepEqual(siguiente.getWorksheet("MATERIAL MAYOR").getCell("E12").value, { formula: "SUM(E8:E11)", result: 7500 });
+        assert.equal(siguiente.getWorksheet("INMUEBLES").getCell("C8").value, "Calle 1");
+        assert.equal(siguiente.getWorksheet("CUENTAS").getCell("C7").value, null, "la cuenta escrita a mano no pasa al año siguiente");
+    });
+
+    test("un archivo con otro formato se rechaza y conserva el que estaba cargado", async () => {
+        const antes = db.prepare("SELECT * FROM informe_comandancia").get();
+        assert.equal((await cargar(informeAnterior({ hojas: ["CUENTAS"] }))).status, 400);
+        assert.equal((await cargar(informeAnterior({ anio: null }))).status, 400);
+        assert.equal((await cargar(Buffer.from("no es un excel"))).status, 400);
+        assert.equal((await cargar(informeAnterior(), "informe.pdf")).status, 400);
+        assert.deepEqual(db.prepare("SELECT * FROM informe_comandancia").get(), antes);
+    });
+
+    test("lo dado de baja hace más de un año ya no se informa", async () => {
+        db.prepare(`
+            UPDATE movimiento SET fecha = datetime('now', 'localtime', '-13 months')
+            WHERE tipo = 'CAMBIO_ESTADO' AND hacia = 'BAJA' AND item_id IN (SELECT id FROM item WHERE descripcion = 'Pertiga comandancia')
+        `).run();
+        const f = filaMenor((await exportar(2028)).wb, "Pértiga Comandancia");
+        assert.deepEqual([f.cantidad, f.bajas], [2, 0]);
+    });
+});
+
 describe("Orden de ítems dentro de una gaveta: agrupados por subcategoría", () => {
     // En mochilas/bolsos de trauma, subcategoria se usa para indicar a que
     // bolso pertenece cada elemento (p.ej. "Mochila de trauma B-10"). Si solo

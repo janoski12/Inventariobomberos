@@ -131,6 +131,23 @@ sheet names). Every sheet is built by the same `construirHojaInventario()` so
 styling/print setup stay consistent — extend that function, not individual
 call sites, when changing the sheet format.
 
+**The annual Comandancia report is a separate export** (`GET
+/comandancia/exportar?anio=`) that groups items by type instead of listing them.
+`lib/clasificacionComandancia.js` picks the sheet, table and line name of each
+item; its line names are the official form's, because unit values are looked up by
+that name (the form's own misspellings are fixed on read, see `ERRATAS`). Don't
+add a doubtful equivalence: it would give an item another item's price. A jacket +
+trousers pair, or an SCBA harness + cylinder pair, counts as one unit. `lib/formatoComandancia.js` writes
+the workbook (`exceljs`) and reads last year's (`xlsx`). The system has no prices
+of its own: values and last year's quantities come from the previous report,
+uploaded in the UI and kept as JSON in `informe_comandancia` (a single row). The
+three sheets that aren't inventory: `INMUEBLES` and `MATERIAL MAYOR` are copied
+from that report (values only, same cells); `CUENTAS` is written blank and never
+read, because it holds bank account numbers the system must not store. Never
+commit that file or its values: the repo is public. Lines of that report with no
+item in the system are kept with a blank quantity on purpose — dropping them
+would silently remove those assets from the report.
+
 **`backend/assets/firma_capitan.png`** (the Capitán's signature, stamped
 automatically onto generated actas in `lib/documentos.js`) is **gitignored on
 purpose** and must never be committed — this repo is public. It's placed

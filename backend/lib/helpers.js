@@ -190,7 +190,7 @@ module.exports = {
     upload,
     ESTADOS_ITEM, CRITICIDADES, CATEGORIAS, ESTADOS_BOMBERO, TIPOS_UBICACION,
     TIPOS_CONTROL, RESULTADOS_CONTROL, ESTADOS_ASIGNACION, RESULTADOS_REVISION,
-    isNil, cleanText, badRequest, notFound, conflict, serverError, generarPasswordTemporal,
+    isNil, cleanText, normalizarComparable, badRequest, notFound, conflict, serverError, generarPasswordTemporal,
     normXlsx, normFechaXlsx, parseXlsxBuffer, esFechaValida, esCorreoValido, fechaLocalISO, parseDocumentoBuffer,
     descripcionOrigenItem, siguienteCodigoItem, canonizarValorLibre,
 };

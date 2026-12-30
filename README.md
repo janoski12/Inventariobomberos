@@ -34,7 +34,8 @@ fechas de vencimiento y registro de uso.
 - **Reportes y dashboard** — resumen por estado, criticidad y categoría; alertas.
 - **Importación / exportación Excel** — carga completa o parcial por sección,
   plantillas descargables, exportación completa en varias hojas (todo, trauma,
-  asignados y una por ubicación) y respaldo de la base de datos.
+  asignados y una por ubicación), inventario anual en el formato de la Comandancia
+  y respaldo de la base de datos.
 - **Autenticación con roles** — login de usuarios con roles **admin** y **operador**.
 
 ## Guías
