@@ -7,6 +7,7 @@ import { listarBomberos } from "../api/bomberos";
 import { listarUbicaciones } from "../api/ubicaciones";
 import SearchBar from "../components/SearchBar";
 import ItemCard from "../components/ItemCard";
+import ExportarComandanciaModal from "../components/ExportarComandanciaModal";
 
 const ESTADOS    = ["OPERATIVO", "MANTENCION", "FUERA_SERVICIO", "BAJA"];
 const CATEGORIAS = ["EPP", "TRAUMA", "HERRAMIENTA", "COMUNICACION", "OTRO"];
@@ -30,6 +31,7 @@ export default function BusquedaItems() {
     const [stats, setStats]                       = useState(null);
     const { toast } = useDialog();
     const [exportando, setExportando]             = useState(false);
+    const [modalComandancia, setModalComandancia] = useState(false);
     const [bomberos, setBomberos]                 = useState([]);
     const [ubicaciones, setUbicaciones]           = useState([]);
     const [filtroBombero, setFiltroBombero]       = useState("");
@@ -230,21 +232,31 @@ export default function BusquedaItems() {
 
             <div className="spread" style={{ marginTop: 10 }}>
                 <div className={error ? "error" : "muted"}>{resumen}</div>
-                <button
-                    className="btn-light"
-                    disabled={exportando}
-                    title="Exporta el inventario completo en varias hojas (todo, trauma, asignados a bomberos, por ubicación); no depende de los filtros de esta búsqueda."
-                    onClick={async () => {
-                        try {
-                            setExportando(true);
-                            await exportarItems();
-                        } catch { toast("No se pudo exportar. Revisa que el backend esté activo."); }
-                        finally { setExportando(false); }
-                    }}
-                >
-                    {exportando ? "Exportando..." : "Exportar reporte completo"}
-                </button>
+                <div className="row row--end">
+                    <button
+                        className="btn-light"
+                        disabled={exportando}
+                        title="Exporta el inventario completo en varias hojas (todo, trauma, asignados a bomberos, por ubicación); no depende de los filtros de esta búsqueda."
+                        onClick={async () => {
+                            try {
+                                setExportando(true);
+                                await exportarItems();
+                            } catch { toast("No se pudo exportar. Revisa que el backend esté activo."); }
+                            finally { setExportando(false); }
+                        }}
+                    >
+                        {exportando ? "Exportando..." : "Exportar reporte completo"}
+                    </button>
+                    <button
+                        className="btn-light"
+                        title="Inventario anual en el formato que se envía a la Comandancia: ítems agrupados por tipo, con cantidad y valor."
+                        onClick={() => setModalComandancia(true)}
+                    >
+                        Exportar formato Comandancia
+                    </button>
+                </div>
             </div>
+            <ExportarComandanciaModal open={modalComandancia} onClose={() => setModalComandancia(false)} />
 
             <div className="stack" style={{ marginTop: 14 }}>
                 {items.map((it) => (

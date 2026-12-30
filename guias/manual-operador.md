@@ -269,6 +269,27 @@ Menú **Reportes**. Una rutina sugerida:
 - **Exportar:** en **Inventario** → *Exportar reporte completo*. Descarga un
   Excel con varias hojas: inventario completo, trauma, asignados a bomberos y
   una por ubicación, listo para imprimir.
+- **Inventario anual para la Comandancia:** en **Inventario** → *Exportar formato
+  Comandancia*. Es el formato que se envía cada año, con sus siete hojas.
+  - *Mobiliario y enseres*, *Uniformes*, *Radiocomunicación* y *Mat. menor* salen del
+    inventario, con los ítems agrupados por tipo. Una chaqueta y un pantalón
+    cuentan como **un** uniforme, y un arnés con su cilindro, como **un** ERA. Si la
+    descripción dice la cantidad ("6 mangueras de 50 mm"), se cuentan las 6.
+  - **Valor unitario:** se toma del informe del año anterior, que se carga una vez
+    en esa misma ventana y queda guardado. Lo que no aparecía en ese informe sale
+    en blanco. Cuando envíes el informe terminado, cárgalo ahí: el próximo año
+    saldrá con esos valores.
+  - *Inmuebles* y *Material mayor* se copian de ese mismo informe. Si algo cambió,
+    corrígelo en el Excel.
+  - *Cuentas* sale en blanco: los bancos, números de cuenta y montos se escriben a
+    mano en el Excel. El sistema no los guarda.
+  - **En amarillo** va lo que falta completar; el color se quita al escribir. Si es una
+    cantidad, esa línea estaba en el informe anterior pero no tiene ítems en el
+    sistema: escríbela o borra la fila.
+  - En *BAJAS* van los ítems que pasaron a estado **Baja** en los últimos 12 meses.
+    El N° de oficio se escribe a mano.
+  - Antes de enviarlo, compara las cantidades con las del año anterior, que van en
+    la misma fila.
 - **Importar** (menú **Importar**): para cargar o actualizar muchos registros
   de una vez.
   - Descarga siempre la **plantilla** y usa sus encabezados exactos. Un Excel

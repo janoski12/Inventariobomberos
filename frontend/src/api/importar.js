@@ -20,19 +20,19 @@ export async function importarParcial(seccion, file) {
 }
 
 export async function descargarPlantilla() {
-  await _descargarArchivo(`${API_URL}/plantilla`, "plantilla_importacion.xlsx");
+  await descargarArchivo(`${API_URL}/plantilla`, "plantilla_importacion.xlsx");
 }
 
 export async function descargarPlantillaParcial(seccion) {
-  await _descargarArchivo(`${API_URL}/plantilla/${seccion}`, `plantilla_${seccion}.xlsx`);
+  await descargarArchivo(`${API_URL}/plantilla/${seccion}`, `plantilla_${seccion}.xlsx`);
 }
 
 export async function descargarBackup() {
   const fecha = fechaLocalISO();
-  await _descargarArchivo(`${API_URL}/backup`, `inventario_backup_${fecha}.db`);
+  await descargarArchivo(`${API_URL}/backup`, `inventario_backup_${fecha}.db`);
 }
 
-async function _descargarArchivo(url, nombre) {
+export async function descargarArchivo(url, nombre) {
   const r = await fetch(url);
   if (!r.ok) throw new Error("Error descargando el archivo");
   const blob = await r.blob();
