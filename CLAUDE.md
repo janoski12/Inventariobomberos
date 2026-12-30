@@ -84,7 +84,8 @@ reason — assignment only ever happens through this flow. See
 **Truck reviews are one `revision_carro` row per place, individually or in a
 group.** A group (`backend/lib/revisionCarro.js`) only adds `grupo_id` to those
 same rows, so reports and per-item queries need no special case; only the
-truck's history collapses them into one entry. Phones have no login: people
+truck's history collapses them into one entry, which admins delete as a whole
+(never a single place of it). Phones have no login: people
 identify themselves once with their registration number (`POST .../identificar`
 resolves it to a name, under a global per-minute cap because the numbers are 3-4
 digits), and every later call sends the `bombero_id` + number pair, re-checked

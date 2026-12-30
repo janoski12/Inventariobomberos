@@ -232,6 +232,13 @@ En la ficha del carro, el **historial** muestra cada revisión en grupo como una
 sola, con su código, quiénes participaron y cuántos lugares alcanzaron a revisar.
 Al tocarla se ve qué revisó cada persona.
 
+Si se guardó una revisión **de prueba o por error**, un administrador puede
+borrarla: la abre en el historial y toca *Eliminar revisión*. Una en grupo se
+elimina completa. Los ítems no se borran: cada uno vuelve a mostrar el resultado
+de su revisión anterior. No elimines las reales, son el registro de lo que se
+encontró; para corregir un lugar basta con revisarlo de nuevo, porque vale la
+última.
+
 La revisión **no cambia el estado oficial** del ítem. El encargado de material
 revisa los hallazgos en **Reportes → Fallas o faltantes en revisiones de
 carros** (o en la ficha del carro) y, si corresponde, cambia el estado del ítem

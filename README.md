@@ -342,7 +342,9 @@ completa aparece junta bajo su código.
 La revisión queda como un registro histórico aparte (no cambia el `estado`
 oficial del ítem): el encargado de material la revisa desde la ficha
 autenticada del carro y decide si corresponde cambiar el estado de algún ítem
-por el flujo normal.
+por el flujo normal. Desde ahí mismo un admin puede eliminar una revisión de
+prueba o hecha por error (una en grupo, completa): cada ítem vuelve a mostrar el
+resultado de su revisión anterior.
 
 **Dibujos de los carros.** Son SVG propios, a escala, en
 `frontend/src/components/DibujoCarro.jsx`; los lugares y sus coordenadas están

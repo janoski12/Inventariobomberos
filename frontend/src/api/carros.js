@@ -21,6 +21,15 @@ export function obtenerRevision(carroId, revisionId) {
   return request(`${API_URL}/carros/${carroId}/revisiones/${revisionId}`);
 }
 
+export function eliminarRevision(carroId, revisionId) {
+  return request(`${API_URL}/carros/${carroId}/revisiones/${revisionId}`, { method: "DELETE" });
+}
+
+// Una revisión en grupo se elimina completa, por su código
+export function eliminarRevisionGrupo(carroId, codigo) {
+  return request(`${API_URL}/carros/${carroId}/grupos/${codigo}`, { method: "DELETE" });
+}
+
 // Descarga la etiqueta QR de revisión (distinta a la de ficha): apunta al
 // formulario público /revision-carro/:id, para pegar dentro del carro.
 export async function descargarQRRevision(id, nombre) {

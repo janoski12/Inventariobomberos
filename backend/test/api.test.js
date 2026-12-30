@@ -19,6 +19,7 @@ const limiteLogin = require("../lib/limitarLogin");
 const servicioCorreo = require("../lib/correo");
 const recuperacion = require("../lib/recuperacion");
 const revisionCarro = require("../lib/revisionCarro");
+const { firmarToken } = require("../lib/auth");
 
 let adminToken;
 let operadorToken;
@@ -1872,6 +1873,105 @@ describe("Revisión del carro en grupo, con código", () => {
         assert.equal((await request(app).delete(`/api/ubicaciones/${carroId}`).set(auth(adminToken))).status, 200);
         assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo WHERE codigo=?").get(codigo).n, 0);
         assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo_participante WHERE clave IN (?, ?)").get(deAna, deBeto).n, 0);
+    });
+});
+
+describe("Eliminar revisiones del historial de un carro", () => {
+    let carroId, otroCarroId, cascoId, guanteId, operador;
+    const bombero = () => comoBombero("Bombero Historial");
+    const eliminar = (resto, { carro = carroId, token = adminToken } = {}) => request(app).delete(`/api/carros/${carro}/${resto}`).set(auth(token));
+    const revisar = async (gaveta, itemId, resultado, clave) => (await request(app).post(`/api/carros-publico/${carroId}/revisiones`)
+        .set(clave ? { "x-participante": clave } : {})
+        .send({ ...(clave ? {} : await bombero()), gaveta, items: [{ item_id: itemId, resultado }] })).body.id;
+    const iniciarGrupo = async () => (await request(app).post(`/api/carros-publico/${carroId}/grupos`).send(await bombero())).body;
+    const ficha = async () => (await request(app).get(`/api/carros/${carroId}`).set(auth(adminToken))).body;
+    // Lo que hoy se muestra de un item: en la ficha del carro y en los reportes
+    const seMuestra = async (itemId) => {
+        const { itemsConProblemaEnRevision } = (await request(app).get("/api/reportes").set(auth(adminToken))).body;
+        return [(await ficha()).items.find((i) => i.id === itemId).ultima_revision_resultado, itemsConProblemaEnRevision.some((r) => r.item_id === itemId)];
+    };
+    const guardadas = () => db.prepare("SELECT id FROM revision_carro WHERE ubicacion_id=? ORDER BY id").all(carroId).map((r) => r.id);
+
+    before(async () => {
+        const crear = async (r, cuerpo) => (await request(app).post(`/api/${r}`).set(auth(adminToken)).send(cuerpo)).body.id;
+        carroId = await crear("ubicaciones", { nombre: "Carro Historial Test", tipo: "CARRO" });
+        otroCarroId = await crear("ubicaciones", { nombre: "Otro Carro Historial Test", tipo: "CARRO" });
+        const item = (descripcion, ubicacion_detalle) => crear("items", { categoria: "EPP", descripcion, ubicacion_actual_id: carroId, ubicacion_detalle });
+        cascoId = await item("Casco historial", "Gaveta 1");
+        guanteId = await item("Guante historial", "Gaveta 2");
+        operador = firmarToken({ id: db.prepare("INSERT INTO usuario (username, password_hash, rol) VALUES ('operador_historial', '-', 'OPERADOR')").run().lastInsertRowid });
+    });
+
+    let real;
+    test("al eliminar una de prueba vuelve a verse el resultado de la anterior", async () => {
+        real = await revisar("Gaveta 1", cascoId, "FALLA");
+        const prueba = await revisar("Gaveta 1", cascoId, "OK");
+        assert.deepEqual(await seMuestra(cascoId), ["OK", false], "la de prueba tapa la falla");
+
+        assert.equal((await eliminar(`revisiones/${prueba}`)).status, 200);
+        assert.deepEqual(await seMuestra(cascoId), ["FALLA", true]);
+        assert.deepEqual((await ficha()).revisiones.map((r) => r.id), [real]);
+        const lista = (await request(app).get("/api/carros").set(auth(adminToken))).body;
+        assert.equal(lista.find((c) => c.id === carroId).ultima_revision.id, real);
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_carro_item WHERE revision_id=?").get(prueba).n, 0);
+        assert.equal((await eliminar(`revisiones/${prueba}`)).status, 404, "ya no existe");
+    });
+
+    let grupo;
+    test("solo un administrador, y solo lo que es de ese carro", async () => {
+        grupo = await iniciarGrupo();
+        const enGrupo = await revisar("Gaveta 1", cascoId, "OK", grupo.clave);
+        for (const [resto, opciones, status] of [
+            [`revisiones/${real}`, { token: operador }, 403],
+            [`grupos/${grupo.codigo}`, { token: operador }, 403],
+            [`revisiones/${real}`, { token: "" }, 401],
+            [`grupos/${grupo.codigo}`, { token: "" }, 401],
+            [`revisiones/${real}`, { carro: otroCarroId }, 404],
+            [`grupos/${grupo.codigo}`, { carro: otroCarroId }, 404],
+            ["grupos/ZZZ999", {}, 404],
+            ["revisiones/abc", {}, 400],
+            [`grupos/${grupo.codigo}`, { carro: "abc" }, 400],
+            [`revisiones/${enGrupo}`, {}, 404], // un lugar de un grupo no se elimina suelto
+        ]) assert.equal((await eliminar(resto, opciones)).status, status, `DELETE ${resto} debía dar ${status}`);
+        assert.deepEqual(guardadas(), [real, enGrupo]);
+    });
+
+    test("un grupo se elimina completo, sin tocar las demás revisiones", async () => {
+        const otro = await iniciarGrupo();
+        const delOtro = await revisar("Gaveta 2", guanteId, "FALTANTE", otro.clave);
+        await revisar("Gaveta 2", guanteId, "OK", grupo.clave);
+        assert.deepEqual([await seMuestra(cascoId), await seMuestra(guanteId)], [["OK", false], ["OK", false]]);
+
+        assert.equal((await eliminar(`grupos/${grupo.codigo}`)).status, 200);
+        assert.deepEqual(guardadas(), [real, delOtro]);
+        assert.deepEqual([await seMuestra(cascoId), await seMuestra(guanteId)], [["FALLA", true], ["FALTANTE", true]]);
+        assert.deepEqual((await ficha()).revisiones.map((r) => r.codigo ?? r.id).sort(), [otro.codigo, real].sort());
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM revision_grupo_participante WHERE clave=?").get(grupo.clave).n, 0);
+        assert.deepEqual(db.pragma("foreign_key_check"), []);
+    });
+
+    test("quien seguía revisando en ese grupo se entera, y no puede guardar en él", async () => {
+        const conClave = { "x-participante": grupo.clave };
+        const avance = await request(app).get(`/api/carros-publico/${carroId}/grupo`).set(conClave);
+        assert.equal(avance.status, 403);
+        assert.match(avance.body.error, /ya no existe/);
+        const envio = await request(app).post(`/api/carros-publico/${carroId}/revisiones`).set(conClave).send({ gaveta: "Gaveta 1", items: [{ item_id: cascoId, resultado: "OK" }] });
+        assert.equal(envio.status, 403);
+        const unirse = await request(app).post(`/api/carros-publico/${carroId}/grupos/unirse`).send({ ...await bombero(), codigo: grupo.codigo });
+        assert.equal(unirse.status, 404);
+    });
+
+    test("el historial dice si un grupo sigue en curso: no si se completó ni después de 12 horas", async () => {
+        const nuevo = await iniciarGrupo();
+        const enCurso = async () => (await ficha()).revisiones.find((r) => r.codigo === nuevo.codigo).en_curso;
+        const iniciadoHace = (horas) => db.prepare("UPDATE revision_grupo SET fecha = datetime('now', 'localtime', ?) WHERE codigo=?").run(`-${horas} hours`, nuevo.codigo);
+        await revisar("Gaveta 1", cascoId, "OK", nuevo.clave);
+        assert.equal(await enCurso(), true);
+        iniciadoHace(13);
+        assert.equal(await enCurso(), false, "su código ya venció");
+        iniciadoHace(0);
+        await revisar("Gaveta 2", guanteId, "OK", nuevo.clave);
+        assert.equal(await enCurso(), false, "ya se revisaron todos los lugares");
     });
 });
 

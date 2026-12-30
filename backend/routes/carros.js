@@ -114,6 +114,51 @@ router.get("/carros/:id/revisiones/:revisionId", (req, res) => {
     res.json({ ...revision, items });
 });
 
+// Eliminar una revision del historial (solo admin, ver server.js), por ejemplo una de
+// prueba: mientras exista, sus resultados tapan los de la ultima que vale. La de un
+// lugar revisado en grupo no se elimina suelta, sino con todo su grupo (ver abajo).
+router.delete("/carros/:id/revisiones/:revisionId", (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const revisionId = Number(req.params.revisionId);
+        if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(revisionId) || revisionId <= 0)
+            return badRequest(res, "ID inválido");
+
+        const revision = db.prepare("SELECT id FROM revision_carro WHERE id=? AND ubicacion_id=? AND grupo_id IS NULL").get(revisionId, id);
+        if (!revision) return notFound(res, "Revisión no encontrada");
+
+        db.transaction(() => {
+            db.prepare("DELETE FROM revision_carro_item WHERE revision_id=?").run(revisionId);
+            db.prepare("DELETE FROM revision_carro WHERE id=?").run(revisionId);
+        })();
+
+        res.json({ ok: true });
+    } catch (e) {
+        return serverError(res, e, "Error eliminando la revisión");
+    }
+});
+
+// Eliminar una revision en grupo completa, por su código
+router.delete("/carros/:id/grupos/:codigo", (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) return badRequest(res, "ID inválido");
+
+        const grupo = db.prepare("SELECT id FROM revision_grupo WHERE codigo=? AND ubicacion_id=?").get(req.params.codigo, id);
+        if (!grupo) return notFound(res, "Revisión no encontrada");
+
+        db.transaction(() => {
+            db.prepare("DELETE FROM revision_carro_item WHERE revision_id IN (SELECT id FROM revision_carro WHERE grupo_id=?)").run(grupo.id);
+            db.prepare("DELETE FROM revision_carro WHERE grupo_id=?").run(grupo.id);
+            db.prepare("DELETE FROM revision_grupo WHERE id=?").run(grupo.id); // sus participantes caen en cascada
+        })();
+
+        res.json({ ok: true });
+    } catch (e) {
+        return serverError(res, e, "Error eliminando la revisión en grupo");
+    }
+});
+
 // Codigo QR que lleva directo al formulario publico de revision de este carro
 // (para imprimir y pegar dentro del carro; distinto del QR de ficha)
 router.get("/carros/:id/qr-revision", async (req, res) => {
