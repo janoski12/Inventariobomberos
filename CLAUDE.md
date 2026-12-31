@@ -138,7 +138,8 @@ call sites, when changing the sheet format.
 item; its line names are the official form's, because unit values are looked up by
 that name (the form's own misspellings are fixed on read, see `ERRATAS`). Don't
 add a doubtful equivalence: it would give an item another item's price. A jacket +
-trousers pair, or an SCBA harness + cylinder pair, counts as one unit. `lib/formatoComandancia.js` writes
+trousers pair, or an SCBA harness + cylinder pair, counts as one unit; the station's
+surveillance cameras, screen and DVR (`KIT_CAMARAS`) are one kit, always quantity 1. `lib/formatoComandancia.js` writes
 the workbook (`exceljs`) and reads last year's (`xlsx`). The system has no prices
 of its own: values and last year's quantities come from the previous report,
 uploaded in the UI and kept as JSON in `informe_comandancia` (a single row). The

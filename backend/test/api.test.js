@@ -2278,6 +2278,15 @@ describe("Inventario anual en el formato de la Comandancia", () => {
         ]), ["UNIFORMES / CHAQUETA ESTRUCTURAL ITURRI: 1", "UNIFORMES / UNIFORME ESTRUCTURAL ITURRI: 1 (-1)"]);
     });
 
+    test("las cámaras de vigilancia del cuartel son un solo kit; las del carro no entran", () => {
+        const baja = { estado: "BAJA" };
+        assert.deepEqual(resumir([
+            item("OTRO", "Camara Vigilancia"), item("OTRO", "Cámara"), item("OTRO", "LCD Cámara"), item("OTRO", "Dvr Antiguo", baja),
+            item("OTRO", "Caja Camara Termica"), item("HERRAMIENTA", "Cámara Termal", enCarro("B-10")),
+        ]).sort(), ["MAT. MENOR / Camara termica: 1", "MOBILIARIO Y ENSERES / Caja Camara Termica: 1", "MOBILIARIO Y ENSERES / Kit Camaras de vigilancia: 1"]);
+        assert.deepEqual(resumir([item("OTRO", "Cámara", baja), item("OTRO", "Dvr", baja)]), ["MOBILIARIO Y ENSERES / Kit Camaras de vigilancia: 1 (-1)"]);
+    });
+
     test("valor y año pasado salen del informe cargado; una línea repetida con dos valores queda sin valor", () => {
         const linea = (nombre, valor, cantidad, anterior) => ({ hoja: "MAT. MENOR", tabla: "MAT. MENOR", nombre, valor, cantidad, anterior, unidad: null });
         const informe = { anio: 2026, lineas: [linea("Combo", 500, 4, 3), linea("Halligan", 100, 2, 1), linea("Filtro Plano 110 mm", 70, 1, 1), linea("Filtro plano 110 mm", 90, 2, 2), linea("Chuzo", 40, 1, 1), linea("Gorgi", 10, 0, 1)] };
