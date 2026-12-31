@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { obtenerCarro, obtenerRevision, descargarQRRevision } from "../api/carros";
+import { obtenerCarro, obtenerRevision, eliminarRevision, eliminarRevisionGrupo, descargarQRRevision } from "../api/carros";
+import { useAuth } from "../context/AuthContext";
 import { useDialog } from "../context/DialogContext";
 import SearchBar from "../components/SearchBar";
 import { Patente } from "../components/RevisionEnGrupo";
+import { formatoCodigo } from "../utils/participacion";
 
 // Valores únicos ya presentes en esta lista de ítems, en el orden en que
 // aparecen por primera vez (para no ofrecer, p.ej., filtrar por TRAUMA en un
@@ -33,9 +35,16 @@ function Hallazgos({ fallas }) {
     : <span className="badge-neutral">Todo OK</span>;
 }
 
+// Va dentro de la revisión ya abierta y no en cada fila, para que se elimine viendo
+// cuál es. Los lugares de un grupo no lo llevan: el grupo se elimina completo.
+function BotonEliminar({ onEliminar }) {
+  return <button type="button" className="btn-danger" onClick={onEliminar}>Eliminar revisión</button>;
+}
+
 // Una revisión registrada: al tocarla carga y muestra el resultado de cada ítem.
 // Dentro de un grupo (enGrupo) la encabeza el lugar, y afuera la fecha.
-function Revision({ carroId, revision: r, enGrupo }) {
+// onEliminar viene solo si quien mira puede eliminarla (ver BotonEliminar).
+function Revision({ carroId, revision: r, enGrupo, onEliminar }) {
   const { toast } = useDialog();
   const [abierta, setAbierta] = useState(false);
   const [detalle, setDetalle] = useState(null);
@@ -68,6 +77,8 @@ function Revision({ carroId, revision: r, enGrupo }) {
 
       {r.observacion_general && <div className="card-detail">Obs: {r.observacion_general}</div>}
 
+      {abierta && onEliminar && <div className="historial-acciones"><BotonEliminar onEliminar={onEliminar} /></div>}
+
       {abierta && (
         <div className="stack" style={{ marginTop: 10, gap: 4 }}>
           {!detalle ? (
@@ -91,7 +102,7 @@ function Revision({ carroId, revision: r, enGrupo }) {
 }
 
 // Una revisión hecha entre varios, junta bajo su código
-function RevisionGrupo({ carroId, grupo: g }) {
+function RevisionGrupo({ carroId, grupo: g, onEliminar }) {
   const [abierta, setAbierta] = useState(false);
   return (
     <div className="card">
@@ -106,8 +117,11 @@ function RevisionGrupo({ carroId, grupo: g }) {
       </button>
       {abierta && (
         <div style={{ marginTop: 10 }}>
-          <div className="card-detail" style={{ marginBottom: 10 }}>
-            Iniciada por {g.iniciada_por}. Participaron: {g.participantes.join(", ")}.
+          <div className="historial-acciones">
+            <div className="card-detail">
+              Iniciada por {g.iniciada_por}. Participaron: {g.participantes.join(", ")}.
+            </div>
+            {onEliminar && <BotonEliminar onEliminar={onEliminar} />}
           </div>
           {g.revisiones.map((r) => <Revision key={r.id} carroId={carroId} revision={r} enGrupo />)}
         </div>
@@ -118,7 +132,8 @@ function RevisionGrupo({ carroId, grupo: g }) {
 
 export default function FichaCarro() {
   const { id } = useParams();
-  const { toast } = useDialog();
+  const { esAdmin } = useAuth();
+  const { toast, confirm } = useDialog();
   const [carro, setCarro] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -166,6 +181,22 @@ export default function FichaCarro() {
       .catch(() => setError("No se pudo cargar la ficha del carro."))
       .finally(() => setCargando(false));
   }, [id]);
+
+  async function eliminar(r) {
+    const pregunta = r.codigo
+      ? `¿Eliminar completa la revisión en grupo ${formatoCodigo(r.codigo)} (${plural(r.lugares_revisados, "lugar revisado", "lugares revisados")})?`
+        + (r.en_curso ? " Sigue en curso: quienes la están haciendo tendrán que empezar otra." : "")
+      : `¿Eliminar la revisión del ${r.fecha} (${r.gaveta ?? "todo el carro"}), hecha por ${r.realizada_por}?`;
+    if (!await confirm(`${pregunta} Los ítems no se borran: mostrarán el resultado de la última revisión que quede. Esta acción no se puede deshacer.`)) return;
+    try {
+      await (r.codigo ? eliminarRevisionGrupo(id, r.codigo) : eliminarRevision(id, r.id));
+      toast("Revisión eliminada", "success");
+      // La ficha completa y no solo el historial: cambia la última revisión de cada ítem
+      setCarro(await obtenerCarro(id));
+    } catch (e) {
+      toast(e.message);
+    }
+  }
 
   if (cargando) return <div className="container"><p className="muted">Cargando...</p></div>;
   if (error || !carro) return <div className="container"><Link to="/carros">← Volver</Link><p className="error">{error}</p></div>;
@@ -290,11 +321,12 @@ export default function FichaCarro() {
         <p className="muted">Este carro todavía no tiene revisiones registradas.</p>
       ) : (
         <div className="stack historial">
-          {carro.revisiones.map((r) => (
-            r.codigo
-              ? <RevisionGrupo key={r.codigo} carroId={id} grupo={r} />
-              : <Revision key={r.id} carroId={id} revision={r} />
-          ))}
+          {carro.revisiones.map((r) => {
+            const onEliminar = esAdmin ? () => eliminar(r) : null;
+            return r.codigo
+              ? <RevisionGrupo key={r.codigo} carroId={id} grupo={r} onEliminar={onEliminar} />
+              : <Revision key={r.id} carroId={id} revision={r} onEliminar={onEliminar} />;
+          })}
         </div>
       )}
     </div>

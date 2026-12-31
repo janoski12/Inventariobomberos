@@ -889,6 +889,9 @@ h1, h2, h3 { margin: 0; }
 }
 .historial-fila:focus-visible { outline: 2px solid var(--marca); outline-offset: 4px; }
 .historial-lugar { padding: 10px 0; border-top: 1px solid var(--border); }
+.historial-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.historial-acciones .card-detail { flex: 1 1 260px; margin: 0; }
+.historial-acciones .btn-danger { margin-left: auto; }
 .historial .patente {
     margin-left: 10px;
     padding: 4px 8px;

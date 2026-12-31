@@ -84,7 +84,8 @@ reason — assignment only ever happens through this flow. See
 **Truck reviews are one `revision_carro` row per place, individually or in a
 group.** A group (`backend/lib/revisionCarro.js`) only adds `grupo_id` to those
 same rows, so reports and per-item queries need no special case; only the
-truck's history collapses them into one entry. Phones have no login: people
+truck's history collapses them into one entry, which admins delete as a whole
+(never a single place of it). Phones have no login: people
 identify themselves once with their registration number (`POST .../identificar`
 resolves it to a name, under a global per-minute cap because the numbers are 3-4
 digits), and every later call sends the `bombero_id` + number pair, re-checked
@@ -137,7 +138,8 @@ call sites, when changing the sheet format.
 item; its line names are the official form's, because unit values are looked up by
 that name (the form's own misspellings are fixed on read, see `ERRATAS`). Don't
 add a doubtful equivalence: it would give an item another item's price. A jacket +
-trousers pair, or an SCBA harness + cylinder pair, counts as one unit. `lib/formatoComandancia.js` writes
+trousers pair, or an SCBA harness + cylinder pair, counts as one unit; the station's
+surveillance cameras, screen and DVR (`KIT_CAMARAS`) are one kit, always quantity 1. `lib/formatoComandancia.js` writes
 the workbook (`exceljs`) and reads last year's (`xlsx`). The system has no prices
 of its own: values and last year's quantities come from the previous report,
 uploaded in the UI and kept as JSON in `informe_comandancia` (a single row). The

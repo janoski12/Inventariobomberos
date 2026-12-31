@@ -118,6 +118,13 @@ const LINEAS_TRABAJO = [
     ["CUBRE NUCA FORESTAL",        /^CUBRE ?NUCA/],
 ];
 
+// Las cámaras del cuartel con su pantalla y su grabador: en el formato son un solo
+// bien con un solo valor, así que la línea cuenta 1 sin importar cuántas piezas haya.
+const KIT_CAMARAS = {
+    nombre: "Kit Camaras de vigilancia",
+    pieza: /^(LCD )?CAMARAS?( (DE )?VIGILANCIA)?$|^DVR\b/,
+};
+
 // Cantidad escrita dentro de la descripción ("6 Mangueras de 50mm", "Llaves de
 // acopla (4)"): un ítem así vale por varias unidades. Un número seguido de una
 // medida ("50 mm", "2 x 4") no es una cantidad.
@@ -243,6 +250,7 @@ function clasificar(item) {
 
     const delCuartel = !enCarro && ["OTRO", "EPP"].includes(item.categoria);
     if (delCuartel) {
+        if (KIT_CAMARAS.pieza.test(d)) return { hoja: MOBILIARIO, tabla: MOBILIARIO, orden: ORDEN.SIN_EQUIVALENCIA, nombres: [KIT_CAMARAS.nombre], esKit: true };
         const linea = buscar(LINEAS_MOBILIARIO, MOBILIARIO);
         if (linea) return linea;
         if (/^(SILLA|SILLON|MESA|ESCRITORIO|CAMA|VELADOR)/.test(d)) return { hoja: MOBILIARIO, tabla: MOBILIARIO, orden: ORDEN.SIN_EQUIVALENCIA, nombres };
@@ -304,12 +312,12 @@ function emparejar(primeras, segundas) {
 function agruparEnLineas(items, anterior = new Map()) {
     const lineas = new Map();
 
-    const sumar = ({ hoja, tabla, orden, nombres }, piezas, unidades = 1) => {
+    const sumar = ({ hoja, tabla, orden, nombres, esKit = false }, piezas, unidades = 1) => {
         const nombre = nombres.find((n) => anterior.has(claveLinea(hoja, n))) ?? nombres[0];
         const id = `${tabla}|${claveLinea(hoja, nombre)}`;
         if (!lineas.has(id)) {
             lineas.set(id, {
-                clave: claveLinea(hoja, nombre), hoja, tabla, orden, escritos: new Map(),
+                clave: claveLinea(hoja, nombre), hoja, tabla, orden, esKit, escritos: new Map(),
                 cantidad: 0, bajas: 0, carros: new Set(), fechas: new Set(),
             });
         }
@@ -341,9 +349,16 @@ function agruparEnLineas(items, anterior = new Map()) {
         for (const p of sueltas) sumar({ ...destino, nombres: [p.suelta] }, [p.item]);
     }
 
+    // Un kit cuenta 1, y solo está de baja si lo están todas sus piezas
+    for (const linea of lineas.values()) {
+        if (!linea.esKit) continue;
+        linea.bajas = linea.bajas === linea.cantidad ? 1 : 0;
+        linea.cantidad = 1;
+    }
+
     return [...lineas.values()]
         // Si un nombre está escrito de varias formas, queda la más usada
-        .map(({ escritos, ...linea }) => ({ ...linea, nombre: [...escritos].sort((a, b) => b[1] - a[1])[0][0] }))
+        .map(({ escritos, esKit, ...linea }) => ({ ...linea, nombre: [...escritos].sort((a, b) => b[1] - a[1])[0][0] }))
         .sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es"));
 }
 

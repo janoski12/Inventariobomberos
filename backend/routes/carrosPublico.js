@@ -114,7 +114,7 @@ router.post("/carros-publico/:id/grupos/unirse", conCarro, (req, res) => {
 // participacion, o null si ya respondio con el error.
 function exigirParticipacion(req, res, carroId) {
     const p = revisiones.participacion(req.get("x-participante"), carroId);
-    if (!p) { res.status(403).json({ error: "Ya no estás en esa revisión. Vuelve a unirte con el código." }); return null; }
+    if (!p) { res.status(403).json({ error: "La revisión en grupo en que estabas ya no existe. Inicia otra, o únete a una con su código." }); return null; }
     if (!p.vigente) { conflict(res, "Esta revisión en grupo empezó hace más de 12 horas y ya se cerró."); return null; }
     return p;
 }

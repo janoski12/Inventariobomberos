@@ -177,9 +177,11 @@ function grupoEnCurso(carroId) {
 // ── Historial ──
 
 // Resumen de un grupo para el historial del carro. Si algo se reviso dos veces
-// dentro del grupo, vale la ultima.
+// dentro del grupo, vale la ultima. en_curso: todavia pueden estar revisando en el.
 function resumenGrupo(grupoId) {
-    const g = db.prepare("SELECT codigo, iniciada_por, fecha, total_lugares FROM revision_grupo WHERE id = ?").get(grupoId);
+    const { vigente, ...g } = db.prepare(
+        `SELECT codigo, iniciada_por, fecha, total_lugares, ${RECIENTE} AS vigente FROM revision_grupo WHERE id = ?`
+    ).get(grupoId);
     const { total_items, fallas } = db.prepare(`
         WITH ultimo AS (
             SELECT rci.resultado, ROW_NUMBER() OVER (PARTITION BY rci.item_id ORDER BY rc.fecha DESC, rc.id DESC) AS rn
@@ -191,10 +193,12 @@ function resumenGrupo(grupoId) {
     const { lugares, completo } = db.prepare(
         "SELECT COUNT(DISTINCT gaveta) AS lugares, COALESCE(SUM(gaveta IS NULL), 0) AS completo FROM revision_carro WHERE grupo_id = ?"
     ).get(grupoId);
+    const lugares_revisados = completo ? g.total_lugares : Math.min(lugares, g.total_lugares);
     return {
         ...g,
+        en_curso: Boolean(vigente) && lugares_revisados < g.total_lugares,
         participantes: nombresDelGrupo(grupoId),
-        lugares_revisados: completo ? g.total_lugares : Math.min(lugares, g.total_lugares),
+        lugares_revisados,
         total_items,
         fallas,
     };
